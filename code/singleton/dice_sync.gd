@@ -14,15 +14,22 @@ extends Node
 ##     The GM can switch on "hide my rolls from players": their rolls are still saved, but are not
 ##     sent to the players.
 ##
-## A roll is a small dictionary: { "t": unix time, "who": name, "d": number of sides, "r": result }
-## (plus "h": true for a GM roll that was hidden from the players).
+## A roll of one die is a small dictionary: { "t": unix time, "who": name, "d": number of sides,
+## "r": result } (plus "h": true for a GM roll that was hidden from the players).
+##
+## A roll of a FORMULA ("2d12+2d2+3", see dice_formula.gd) is one entry too:
+##   { "t": unix time, "who": name, "f": "2d12+2d2+3", "x": [[1, 12, [7, 3]], [1, 2, [1, 2]], [1, 0, [3]]],
+##     "r": total }
+## "x" holds the number on every die (and the plain numbers), part by part, "f" is the formula
+## written out from it, and "r" is worked out from "x". It can also have "n": the name the player
+## gave the formula ("Fireball"), and "h" like above.
 
 ## Something was added to the history (the new roll).
 signal entry_added(entry: Dictionary)
 ## The whole history was replaced (a player just joined, or left the lobby). Read it again.
 signal history_reset
 
-const SIDES := [2, 4, 6, 8, 10, 12, 20]
+const SIDES := DiceFormula.SIDES
 ## A player who joins gets this many of the latest rolls (not the whole saved history).
 const JOIN_BACKLOG := 100
 ## On a player's machine, and on the GM's machine while there is no GM save open, only this many
@@ -134,6 +141,35 @@ func report_roll(sides: int, result: int) -> void:
 		submit_roll.rpc_id(1, sides, result)
 
 
+## Called by dice_roller.gd when every die of a formula has stopped. `rolled` is a rolled formula
+## (see dice_formula.gd), `formula_name` the name the player gave the formula (can be empty).
+func report_formula_roll(rolled: Array, formula_name: String = "") -> void:
+	var clean := DiceFormula.clean_rolled(rolled)
+	if clean.is_empty():
+		return
+	formula_name = formula_name.strip_edges().left(DiceFormula.MAX_NAME)
+	if is_authority():
+		var who := _display_name(multiplayer.get_unique_id())
+		_add_entry(_make_formula_entry(who, clean, formula_name, hide_gm_rolls))
+	elif _can_send_to_host():
+		submit_formula_roll.rpc_id(1, clean, formula_name)
+
+
+func _make_formula_entry(who: String, rolled: Array, formula_name: String, hidden: bool) -> Dictionary:
+	var entry := {
+		"t": int(Time.get_unix_time_from_system()),
+		"who": who,
+		"f": DiceFormula.text_of_rolled(rolled),
+		"x": rolled,
+		"r": DiceFormula.total_of(rolled),
+	}
+	if not formula_name.is_empty():
+		entry["n"] = formula_name
+	if hidden:
+		entry["h"] = true
+	return entry
+
+
 func _make_entry(who: String, sides: int, result: int, hidden: bool) -> Dictionary:
 	var entry := {
 		"t": int(Time.get_unix_time_from_system()),
@@ -172,6 +208,8 @@ func _append_to_feed(entry: Dictionary) -> void:
 static func _clean_entry(raw) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return {}
+	if raw.has("x"):
+		return _clean_formula_entry(raw)
 	var sides = raw.get("d")
 	var result = raw.get("r")
 	if typeof(sides) != TYPE_INT or typeof(result) != TYPE_INT:
@@ -186,6 +224,29 @@ static func _clean_entry(raw) -> Dictionary:
 		"d": sides,
 		"r": result,
 	}
+	if raw.get("h", false) == true:
+		entry["h"] = true
+	return entry
+
+
+## The same for the roll of a formula. The text and the total are worked out again from the
+## numbers on the dice, so only those have to be right.
+static func _clean_formula_entry(raw: Dictionary) -> Dictionary:
+	var rolled := DiceFormula.clean_rolled(raw.get("x"))
+	if rolled.is_empty():
+		return {}
+	var who = raw.get("who", "?")
+	var time = raw.get("t", 0)
+	var entry := {
+		"t": int(time) if typeof(time) == TYPE_INT else 0,
+		"who": str(who).left(MAX_NAME_LENGTH) if typeof(who) == TYPE_STRING else "?",
+		"f": DiceFormula.text_of_rolled(rolled),
+		"x": rolled,
+		"r": DiceFormula.total_of(rolled),
+	}
+	var formula_name = raw.get("n", "")
+	if typeof(formula_name) == TYPE_STRING and not formula_name.is_empty():
+		entry["n"] = formula_name.left(DiceFormula.MAX_NAME)
 	if raw.get("h", false) == true:
 		entry["h"] = true
 	return entry
@@ -209,6 +270,24 @@ func submit_roll(sides: int, result: int) -> void:
 	if not (sides in SIDES) or result < 1 or result > sides:
 		return
 	_add_entry(_make_entry(_display_name(id), sides, result, false))
+
+
+## A player's formula roll: the numbers on their dice. Same rules as submit_roll.
+@rpc("any_peer", "call_remote", "reliable")
+func submit_formula_roll(rolled: Array, formula_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_last_roll_time.get(id, -100.0)) < MIN_ROLL_INTERVAL:
+		return
+	_last_roll_time[id] = now
+
+	var clean := DiceFormula.clean_rolled(rolled)
+	if clean.is_empty():
+		return
+	_add_entry(_make_formula_entry(_display_name(id), clean, formula_name.strip_edges().left(DiceFormula.MAX_NAME), false))
 
 
 # ------------------------------------------------------------------ host -> players

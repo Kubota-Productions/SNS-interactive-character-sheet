@@ -2,13 +2,16 @@
 
 [ext_resource type="Script" uid="uid://cmi4i6e3q5iwo" path="res://code/camera_2d.gd" id="1_yscaf"]
 [ext_resource type="Shader" uid="uid://2qcjhmiysyba" path="res://assets/imagefiles/UI/wobblygrid.gdshader" id="2_764df"]
+[ext_resource type="Shader" uid="uid://d2r8p70sqdfpq" path="res://assets/imagefiles/UI/warpedpaint.gdshader" id="2_safdd"]
 [ext_resource type="Script" uid="uid://b203m6ynquqgb" path="res://assets/imagefiles/UI/mousefollowmenuui.gd" id="3_goya3"]
+[ext_resource type="Script" uid="uid://cryxisj23ifd8" path="res://scenes/Mousefollowpaintwarp.gd" id="3_pkbpt"]
 [ext_resource type="Texture2D" uid="uid://civyicxkv26ie" path="res://assets/imagefiles/STscreen@201x.jpg" id="4_safdd"]
 [ext_resource type="PackedScene" uid="uid://h8igbr3eu1bv" path="res://scenes/combat_scene_3D.tscn" id="5_pkbpt"]
 [ext_resource type="Script" uid="uid://bx4pc2vord1iq" path="res://code/gamemasterscreen-scripts/save_GM_screen.gd" id="6_g08xg"]
 [ext_resource type="Script" uid="uid://c82qnv7f7o1d1" path="res://code/gamemasterscreen-scripts/text_edit.gd" id="7_8jyxo"]
 [ext_resource type="PackedScene" uid="uid://cmyf7lq7gwdva" path="res://scenes/3D_DiceRoller.tscn" id="8_ile6x"]
 [ext_resource type="PackedScene" uid="uid://m4ie1xhnf3eg" path="res://scenes/PDF.tscn" id="9_764df"]
+[ext_resource type="PackedScene" uid="uid://6ntmp0jdfldl" path="res://scenes/Fogofwar.tscn" id="12_pkbpt"]
 
 [sub_resource type="GDScript" id="GDScript_ey3y0"]
 script/source = "extends Node2D
@@ -19,7 +22,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	# Shows every connected player's character sheet on this screen (live, view only).
-	var sheet_wall = load(\"res://code/gm_sheet_wall.gd\")
+	var sheet_wall = load(\"res://code/gamemasterscreen-scripts/gm_sheet_wall.gd\")
 	if sheet_wall != null:
 		add_child(sheet_wall.new())
 
@@ -29,28 +32,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		SettingsMenu.toggle(get_tree())
 "
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_a4rfs"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_g08xg"]
+shader = ExtResource("2_safdd")
+shader_parameter/u_speed = 0.1
+shader_parameter/u_scale = 1.70000003278261
+shader_parameter/u_warp = 1.0
+shader_parameter/u_contrast = 1.10000000894072
+shader_parameter/u_gamma = 1.6
+shader_parameter/u_color_low = Color(0.33528537, 0, 0.0738791, 1)
+shader_parameter/u_color_mid_red = Color(0.5229065, 0, 0.09885088, 1)
+shader_parameter/u_color_high = Color(1, 0.28020942, 0.28141242, 1)
+shader_parameter/mouse_pos = Vector2(0.5, 0.5)
+shader_parameter/mouse_influence = 0.0
+shader_parameter/mouse_strength = 0.5
+shader_parameter/mouse_growth = 0.5
+shader_parameter/mouse_radius = 0.3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_safdd"]
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_htdrn"]
 width = 1600
 height = 1600
-noise = SubResource("FastNoiseLite_a4rfs")
+noise = SubResource("FastNoiseLite_safdd")
 seamless = true
 invert = true
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_qyp6a"]
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pkbpt"]
 offset = Vector3(1000, 100, 0)
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_a0p86"]
 width = 1600
 height = 1600
-noise = SubResource("FastNoiseLite_qyp6a")
+noise = SubResource("FastNoiseLite_pkbpt")
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_8awhc"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_8jyxo"]
 shader = ExtResource("2_764df")
 shader_parameter/color = Color(1, 0, 0, 1)
 shader_parameter/base_point_size = 0.7
-shader_parameter/size = Vector2(160, 80)
+shader_parameter/size = Vector2(400, 400)
 shader_parameter/noise = SubResource("NoiseTexture2D_htdrn")
 shader_parameter/noise2 = SubResource("NoiseTexture2D_a0p86")
 shader_parameter/edge_fade = 0.0
@@ -68,13 +87,15 @@ shader_parameter/mouse_radius = 0.1
 [node name="GameMasterSceneMain" type="Node2D" unique_id=1783231299]
 script = SubResource("GDScript_ey3y0")
 
-[node name="Camera2D" type="Camera2D" parent="." unique_id=1642251992 node_paths=PackedStringArray("combat_scene")]
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1642251992 node_paths=PackedStringArray("combat_scene", "extra_viewport_scenes")]
 position = Vector2(500, 540)
 script = ExtResource("1_yscaf")
+bounds_margin = 200.0
 left_limit = -100.0
 right_limit = 9500.0
 down_limit = 1000.0
 combat_scene = NodePath("../Control/3D_Combat_Scene")
+extra_viewport_scenes = [NodePath("../Control/3D_Map_Scene")]
 
 [node name="backgrounddots" type="Control" parent="." unique_id=1102672173]
 layout_mode = 3
@@ -91,16 +112,32 @@ grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(1.96, 1)
 
-[node name="ColorRect" type="ColorRect" parent="backgrounddots" unique_id=1567242507]
-material = SubResource("ShaderMaterial_8awhc")
+[node name="paintwarp" type="ColorRect" parent="backgrounddots" unique_id=1472545198]
+material = SubResource("ShaderMaterial_g08xg")
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8732.443
+offset_top = -4912.0
+offset_right = 8732.443
+offset_bottom = 4912.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_pkbpt")
+
+[node name="ColorRect" type="ColorRect" parent="backgrounddots" unique_id=489093970]
+material = SubResource("ShaderMaterial_8jyxo")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -8.67347
-offset_top = -602.0
-offset_right = -8.67334
-offset_bottom = -602.0
+offset_left = -1966.8367
+offset_top = -5661.0
+offset_right = -1966.8369
+offset_bottom = 5119.0
 grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 0
@@ -140,6 +177,11 @@ layout_mode = 0
 offset_left = 1923.0
 offset_right = 1963.0
 
+[node name="3D_Map_Scene" parent="Control" unique_id=1852694703 instance=ExtResource("12_pkbpt")]
+layout_mode = 1
+offset_top = 1080.0
+offset_bottom = 1080.0
+
 [node name="LineEdit" type="LineEdit" parent="." unique_id=1746158194]
 offset_right = 238.0
 offset_bottom = 47.0
@@ -158,7 +200,6 @@ offset_top = 67.0
 offset_right = 1101.0
 offset_bottom = 1059.0
 script = ExtResource("7_8jyxo")
-index = 2
 
 [node name="DiceRoller" parent="." unique_id=2015380439 instance=ExtResource("8_ile6x")]
 

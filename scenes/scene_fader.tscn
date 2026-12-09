@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://cwecuy6lsmo50"]
+
+[ext_resource type="Script" uid="uid://cmd0eggghbttp" path="res://scenefader.gd" id="1_qyfy3"]
+
+[sub_resource type="Animation" id="Animation_g2k36"]
+resource_name = "fadein"
+length = 0.5
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:color")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(0, 0, 0, 0), Color(0, 0, 0, 1)]
+}
+
+[sub_resource type="Animation" id="Animation_a1gr3"]
+resource_name = "fade"
+length = 0.5
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:color")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(0, 0, 0, 1), Color(0, 0, 0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_56bnb"]
+_data = {
+&"fade_in": SubResource("Animation_g2k36"),
+&"fade_out": SubResource("Animation_a1gr3")
+}
+
+[node name="CanvasLayer" type="CanvasLayer" unique_id=41143651]
+layer = 128
+script = ExtResource("1_qyfy3")
+
+[node name="Fade" type="ColorRect" parent="." unique_id=469202105]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Fade" unique_id=979768295]
+libraries/ = SubResource("AnimationLibrary_56bnb")

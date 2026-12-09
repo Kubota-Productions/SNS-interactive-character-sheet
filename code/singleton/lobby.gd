@@ -19,6 +19,8 @@ const DEBUG_PORT := 24565
 const CombatSyncScript := preload("res://code/singleton/combat_sync.gd")
 const SheetSyncScript := preload("res://code/singleton/sheet_sync.gd")
 const DiceSyncScript := preload("res://code/singleton/dice_sync.gd")
+const FogSyncScript := preload("res://code/singleton/fog_sync.gd")
+
 
 ## GodotSteam is a GDExtension. It is looked up at runtime instead of writing `Steam.` in code,
 ## so if the extension is missing from a build this script still loads and the game still runs.
@@ -27,6 +29,8 @@ var steam_ready := false  # Steam started successfully
 
 var steam_peer: MultiplayerPeer = null
 var steam_lobby_id: int = 0
+
+var fog: Node = null    
 
 ## Peer id -> display name. The host is always id 1.
 var players: Dictionary = {}
@@ -54,6 +58,10 @@ func _ready() -> void:
 	dice = DiceSyncScript.new()
 	dice.name = "DiceSync"
 	add_child(dice)
+	
+	fog = FogSyncScript.new()
+	fog.name = "FogSync"   
+	add_child(fog)
 
 	# Multiplayer connection signals (also used by the local test game, see the bottom).
 	multiplayer.peer_connected.connect(_on_peer_connected)

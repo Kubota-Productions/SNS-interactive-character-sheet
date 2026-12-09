@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bq4dwpphuwc83"]
+
+[ext_resource type="Texture2D" uid="uid://borpjniud2pxr" path="res://assets/3Dmodels/ironplaguetown_Concrete_Muddy_001_Height.png.001-ironplaguetown_Concrete_Muddy_001_Height.png" id="1_lvvml"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+cull_mode = 2
+albedo_texture = ExtResource("1_lvvml")

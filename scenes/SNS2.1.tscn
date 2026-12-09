@@ -1,0 +1,57 @@
+[gd_scene format=3 uid="uid://ckdt31fnjvcyk"]
+
+[ext_resource type="PackedScene" uid="uid://c4ogj8s1373j5" path="res://assets/3Dmodels/SNS2.1.blend" id="1_1v0nr"]
+[ext_resource type="Script" uid="uid://dah5dk5onx7wl" path="res://code/mainmenu/TextRotater.gd" id="2_mutgi"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mutgi"]
+albedo_color = Color(0.741125, 0.8810205, 0.31396627, 1)
+metallic_specular = 1.0
+clearcoat_enabled = true
+clearcoat_roughness = 1.0
+backlight_enabled = true
+backlight = Color(0.81118715, 0.10791119, 8.663535e-07, 1)
+
+[node name="Control" type="Control" unique_id=814563335]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="." unique_id=358064750]
+custom_minimum_size = Vector2(7680, 4320)
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
+scale = Vector2(0.25, 0.25)
+mouse_filter = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="SubViewportContainer" unique_id=835558345]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(7680, 4320)
+render_target_update_mode = 4
+
+[node name="CombatScene3d" type="Node3D" parent="SubViewportContainer/SubViewport" unique_id=723280338]
+
+[node name="Node3D" type="Node3D" parent="SubViewportContainer/SubViewport/CombatScene3d" unique_id=412636371]
+
+[node name="SNS2_1" parent="SubViewportContainer/SubViewport/CombatScene3d/Node3D" unique_id=1648491782 instance=ExtResource("1_1v0nr")]
+
+[node name="Camera" parent="SubViewportContainer/SubViewport/CombatScene3d/Node3D/SNS2_1" index="0" unique_id=1264627847]
+transform = Transform3D(0.9811424, -0.05109093, -0.18641168, -0.004302617, 0.95842093, -0.28532594, 0.19323842, 0.28074744, 0.94012755, -2.1375499, -3.407298, 10.785007)
+
+[node name="Retopo_Text_004" parent="SubViewportContainer/SubViewport/CombatScene3d/Node3D/SNS2_1" index="1" unique_id=1824236005 node_paths=PackedStringArray("container")]
+surface_material_override/0 = SubResource("StandardMaterial3D_mutgi")
+script = ExtResource("2_mutgi")
+container = NodePath("../../../../..")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1513797090]
+transform = Transform3D(1, 0, 0, 0, 0.40383232, -0.91483307, 0, 0.91483307, 0.40383232, -3.9957385, -1.3673875, 5.893139)
+light_energy = 0.54
+sky_mode = 1
+
+[editable path="SubViewportContainer/SubViewport/CombatScene3d/Node3D/SNS2_1"]

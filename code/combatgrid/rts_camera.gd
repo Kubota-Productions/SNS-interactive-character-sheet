@@ -12,6 +12,9 @@ extends Node3D
 ## Controls
 ##   W A S D / arrow keys   -> pan (hold Shift to go faster)
 ##   Q / E                  -> rotate around the focus point
+##   (These are the normal keys. The player can change them in the settings menu: they are the
+##   actions cam_left, cam_right, cam_forward, cam_back, cam_rotate_left, cam_rotate_right and
+##   cam_fast, made in keybinds.gd.)
 ##   Mouse wheel            -> zoom in / out
 ##   Mouse at screen edge   -> pan (only if edge_scroll is turned on)
 
@@ -105,14 +108,15 @@ func _process(delta: float) -> void:
 	var input := Vector2.ZERO
 
 	# Only accept movement when the mouse is over the combat viewport.
-	if _is_combat_viewport_active():
-		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if _is_combat_viewport_active() and not Keybinds.is_typing(get_tree()):
+		# The keys can be changed in the settings menu (see Keybinds).
+		if Input.is_action_pressed(&"cam_left"):
 			input.x -= 1.0
-		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		if Input.is_action_pressed(&"cam_right"):
 			input.x += 1.0
-		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		if Input.is_action_pressed(&"cam_forward"):
 			input.y -= 1.0
-		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		if Input.is_action_pressed(&"cam_back"):
 			input.y += 1.0
 
 		if edge_scroll:
@@ -121,16 +125,16 @@ func _process(delta: float) -> void:
 		if input != Vector2.ZERO:
 			var speed := pan_speed * (_dist / 10.0)
 
-			if Input.is_physical_key_pressed(KEY_SHIFT):
+			if Input.is_action_pressed(&"cam_fast"):
 				speed *= fast_multiplier
 
 			var dir := input.limit_length(1.0)
 			var move := Basis(Vector3.UP, _target_yaw) * Vector3(dir.x, 0.0, dir.y)
 			_target_pos += move * speed * delta
 
-		if Input.is_physical_key_pressed(KEY_Q):
+		if Input.is_action_pressed(&"cam_rotate_left"):
 			_target_yaw += deg_to_rad(rotate_speed_deg) * delta
-		if Input.is_physical_key_pressed(KEY_E):
+		if Input.is_action_pressed(&"cam_rotate_right"):
 			_target_yaw -= deg_to_rad(rotate_speed_deg) * delta
 
 	# Always smooth, even when the mouse leaves the combat viewport.

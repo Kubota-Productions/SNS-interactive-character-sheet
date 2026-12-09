@@ -18,7 +18,8 @@ extends Control
 ##
 ## Where the grid sits: put this script on a Control and give that Control the position and size
 ## of the grid on your sheet (the cells are the size divided by 6 x 6). Or leave the 36 old
-## inventory buttons in the scene: the first of them adds a grid over them and removes them.
+## inventory buttons (named "InventoryButton...") in the scene: the first of them adds a grid over
+## them and removes them.
 ##
 ## With `read_only` set the grid only shows the items it is given with show_items(), and can't change
 ## anything. The GM's view of a player's sheet uses that.
@@ -92,7 +93,6 @@ func _ready() -> void:
 
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_adopt_old_buttons()
-	GlobalFunctions.character.convert_old_inventory()
 	_build_panel()
 	_load_items(GlobalFunctions.character.inventory)
 
@@ -104,29 +104,26 @@ func show_items(items: Array) -> void:
 
 # ------------------------------------------------------------------ the old inventory buttons
 
-## Where the grid belongs, worked out from the 36 buttons of the old inventory (the buttons with
-## index 75 to 110): {"rect": Rect2, "texture": Texture2D}, or an empty dictionary if there are
-## none. The first and the last button give the distance between cells.
+## Where the grid belongs, worked out from the 36 buttons of the old inventory (the buttons named
+## "InventoryButton..."): {"rect": Rect2, "texture": Texture2D}, or an empty dictionary if there are
+## none. The buttons are taken in the order they have in the scene: the first and the last button
+## give the distance between cells.
 static func layout_from_old_buttons(buttons: Array) -> Dictionary:
 	if buttons.is_empty():
 		return {}
 
-	var first = null
-	var last = null
 	var everything := Rect2()
 	var started := false
 	for button in buttons:
-		var index = button.get("index")
-		if index == Items.OLD_FIRST_INDEX:
-			first = button
-		elif index == Items.OLD_LAST_INDEX:
-			last = button
 		var rect := Rect2(button.position, button.size)
 		everything = rect if not started else everything.merge(rect)
 		started = true
 
-	if first == null or last == null:
+	if buttons.size() != Items.CELL_COUNT:
 		return {"rect": everything, "texture": buttons[0].texture_pressed}
+
+	var first = buttons[0]
+	var last = buttons[buttons.size() - 1]
 
 	var step: Vector2 = (last.position - first.position) / float(Items.COLUMNS - 1)
 	return {
@@ -144,7 +141,7 @@ func _adopt_old_buttons() -> void:
 	var buttons: Array = []
 
 	for child in grid_container.get_children():
-		if child is TextureButton and Items.is_old_button_index(child.get("index")):
+		if Items.is_old_button(child):
 			buttons.append(child)
 
 	if buttons.is_empty():

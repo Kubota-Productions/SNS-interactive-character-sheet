@@ -9,7 +9,7 @@ extends Node2D
 ## Where the data comes from: SheetSync (/root/Lobby/SheetSync) keeps a view-only copy of every
 ## connected player's sheet, and each gm_sheet_view.gd draws one of those copies.
 
-const ViewScript := preload("res://code/gm_sheet_view.gd")
+const ViewScript := preload("res://code/gamemasterscreen-scripts/gm_sheet_view.gd")
 
 ## Where the first sheet goes: just right of the combat view, which ends at x = 3843.
 const FIRST_SHEET_X := 3963.0

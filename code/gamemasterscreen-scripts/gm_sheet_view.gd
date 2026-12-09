@@ -15,6 +15,11 @@ extends Node2D
 
 const InventoryItems := preload("res://code/charactersheet-scripts/inventory_items.gd")
 const InventoryGridScript := preload("res://code/charactersheet-scripts/inventory_grid.gd")
+const SheetKey := preload("res://code/charactersheet-scripts/sheet_key.gd")
+
+## The scripts that make a node a saved widget of the sheet. Their save key is worked out by
+## SheetKey, the same way on the player's machine and here.
+const SHEET_WIDGET_SCRIPTS := ["CharacterSheet_textedit.gd", "CharacterSheet_lineedit.gd", "texture_button_leverage.gd"]
 
 
 const SHEET_SCENE_PATH := "res://scenes/player_character_creator_scene.tscn"
@@ -34,8 +39,8 @@ var player_name: String = ""
 
 var _model = null  # the SheetModel being shown
 
-var _text_widgets: Dictionary = {}  # index -> [LineEdit or TextEdit]
-var _toggle_widgets: Dictionary = {}  # index -> [button]
+var _text_widgets: Dictionary = {}  # save key -> [LineEdit or TextEdit]
+var _toggle_widgets: Dictionary = {}  # save key -> [button]
 var _name_widgets: Array = []  # the LineEdits that show the character's name
 
 # The inventory: where the sheet's own inventory was, so a read-only grid can take its place.
@@ -141,8 +146,9 @@ func _make_inert(sheet: Node) -> void:
 	_add_inventory_view()
 
 
-## The sheet's inventory is either one InventoryGrid node, or the 36 old inventory buttons that
-## make one when the sheet starts. Both are removed from the copy, remembering where they were.
+## The sheet's inventory is either one InventoryGrid node, or the 36 old inventory buttons (named
+## "InventoryButton...") that make one when the sheet starts. Both are removed from the copy,
+## remembering where they were.
 func _take_out_inventory(sheet: Node) -> void:
 	var all_nodes: Array = []
 	_collect(sheet, all_nodes)
@@ -155,14 +161,21 @@ func _take_out_inventory(sheet: Node) -> void:
 			continue
 		if script.resource_path.get_file() == "inventory_grid.gd" and node is Control:
 			grid_node = node
-		elif node is TextureButton and InventoryItems.is_old_button_index(node.get("index")):
+		elif InventoryItems.is_old_button(node):
 			old_buttons.append(node)
 
 	if not old_buttons.is_empty():
-		var layout := InventoryGridScript.layout_from_old_buttons(old_buttons)
-		_inventory_parent = old_buttons[0].get_parent()
-		_inventory_area = layout["rect"]
-		_inventory_texture = layout["texture"]
+		var container: Node = old_buttons[0].get_parent()
+		_inventory_texture = old_buttons[0].texture_pressed
+		if container is GridContainer:
+			# The grid takes the place of the whole GridContainer (the copy is not laid out yet,
+			# so the buttons' own positions can't be used, but the container's rectangle is set).
+			_inventory_parent = container.get_parent()
+			_inventory_area = Rect2(container.position, container.size)
+		else:
+			var layout := InventoryGridScript.layout_from_old_buttons(old_buttons)
+			_inventory_parent = container
+			_inventory_area = layout["rect"]
 	elif grid_node != null:
 		_inventory_parent = grid_node.get_parent()
 		_inventory_area = Rect2(grid_node.position, grid_node.size)
@@ -210,7 +223,7 @@ func _should_remove(node: Node) -> bool:
 
 
 ## Works out what a widget of the sheet shows (this must run while its script is still there:
-## the index is a variable of that script).
+## a widget's `save_key` is a variable of that script).
 func _note_widget(node: Node) -> void:
 	var script: Script = node.get_script()
 	if script == null:
@@ -227,32 +240,32 @@ func _note_widget(node: Node) -> void:
 			_default_appearance = _appearance_rect.texture
 		return
 
-	var index = node.get("index")
-	if typeof(index) != TYPE_INT:
+	if not (file in SHEET_WIDGET_SCRIPTS):
 		return
 
+	var key := SheetKey.of(node)
 	if node is LineEdit or node is TextEdit:
-		_add_widget(_text_widgets, index, node)
+		_add_widget(_text_widgets, key, node)
 	elif node is BaseButton:
-		_add_widget(_toggle_widgets, index, node)
+		_add_widget(_toggle_widgets, key, node)
 
 
-func _add_widget(table: Dictionary, index: int, node: Node) -> void:
-	if not table.has(index):
-		table[index] = []
-	table[index].append(node)
+func _add_widget(table: Dictionary, key: String, node: Node) -> void:
+	if not table.has(key):
+		table[key] = []
+	table[key].append(node)
 
 
 # ------------------------------------------------------------------ showing the data
 
-func _on_model_updated(kind: String, index: int) -> void:
+func _on_model_updated(kind: String, key: String) -> void:
 	match kind:
 		"all":
 			_refresh_all()
 		"text":
-			_show_text(index)
+			_show_text(key)
 		"toggle":
-			_show_toggle(index)
+			_show_toggle(key)
 		"inventory":
 			_show_inventory()
 		"name":
@@ -263,26 +276,26 @@ func _on_model_updated(kind: String, index: int) -> void:
 
 
 func _refresh_all() -> void:
-	for index in _text_widgets:
-		_show_text(index)
-	for index in _toggle_widgets:
-		_show_toggle(index)
+	for key in _text_widgets:
+		_show_text(key)
+	for key in _toggle_widgets:
+		_show_toggle(key)
 	_show_inventory()
 	_show_name()
 	_show_image()
 	_refresh_tag()
 
 
-func _show_text(index: int) -> void:
-	var value: String = _model.get_text(index)
-	for widget in _text_widgets.get(index, []):
+func _show_text(key: String) -> void:
+	var value: String = _model.get_text(key)
+	for widget in _text_widgets.get(key, []):
 		if widget.text != value:
 			widget.text = value
 
 
-func _show_toggle(index: int) -> void:
-	var value: bool = _model.get_toggle(index)
-	for button in _toggle_widgets.get(index, []):
+func _show_toggle(key: String) -> void:
+	var value: bool = _model.get_toggle(key)
+	for button in _toggle_widgets.get(key, []):
 		button.set_pressed_no_signal(value)
 
 

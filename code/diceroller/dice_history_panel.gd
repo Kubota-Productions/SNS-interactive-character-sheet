@@ -128,10 +128,28 @@ func _format(entry: Dictionary) -> String:
 	var note := ""
 	if entry.get("h", false):
 		note = "  [color=gray](hidden from players)[/color]"
+	if entry.has("x"):
+		return _format_formula(entry, who, note)
 	return "[color=gray]%s[/color]  %s  d%d  [b]%d[/b]%s" % [
 		_time_text(int(entry.get("t", 0))),
 		who,
 		int(entry.get("d", 0)),
+		int(entry.get("r", 0)),
+		note,
+	]
+
+
+## A formula roll: the name (if it has one), the formula, every number that was rolled and the total.
+##   11-23 14:32  Sam  Fireball 8d6+2:  (4 + 1 + 6 + 3 + 2 + 5 + 6 + 4) + 2  =  35
+func _format_formula(entry: Dictionary, who: String, note: String) -> String:
+	var title := "[b]%s[/b] " % str(entry["n"]).replace("[", "[lb]") if entry.has("n") else ""
+	var numbers := str(DiceFormula.describe(entry["x"])).replace("[", "[lb]")
+	return "[color=gray]%s[/color]  %s  %s%s:  %s  =  [b]%d[/b]%s" % [
+		_time_text(int(entry.get("t", 0))),
+		who,
+		title,
+		str(entry.get("f", "")),
+		numbers,
 		int(entry.get("r", 0)),
 		note,
 	]

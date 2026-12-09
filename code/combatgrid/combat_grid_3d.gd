@@ -404,16 +404,21 @@ func _on_key(event: InputEventKey) -> void:
 		return # players have no shortcuts, and keys typed elsewhere are not for the board
 	if not event.pressed or event.echo:
 		return
-	match event.keycode:
-		KEY_1: current_shape = ShapeType.CIRCLE
-		KEY_2: current_shape = ShapeType.SQUARE
-		KEY_3: current_shape = ShapeType.TRIANGLE
-		KEY_PAGEUP: _shift_selection(1)
-		KEY_PAGEDOWN: _shift_selection(-1)
-		KEY_ESCAPE:
-			if _has_selection:
-				_set_selection(Rect2i(), false)
-				get_viewport().set_input_as_handled()
+	# (The keys can be changed in the settings menu: see Keybinds.)
+	if event.is_action_pressed(&"board_circle"):
+		current_shape = ShapeType.CIRCLE
+	elif event.is_action_pressed(&"board_square"):
+		current_shape = ShapeType.SQUARE
+	elif event.is_action_pressed(&"board_triangle"):
+		current_shape = ShapeType.TRIANGLE
+	elif event.is_action_pressed(&"board_raise"):
+		_shift_selection(1)
+	elif event.is_action_pressed(&"board_lower"):
+		_shift_selection(-1)
+	elif event.is_action_pressed(&"board_clear_selection"):
+		if _has_selection:
+			_set_selection(Rect2i(), false)
+			get_viewport().set_input_as_handled()
 
 
 func _left_pressed() -> void:
@@ -429,7 +434,7 @@ func _left_pressed() -> void:
 
 	# Ctrl + drag grabs the current selection whatever is under the cursor, so a pit that is
 	# too deep to see the bottom of can still be pulled back up.
-	if _has_selection and Input.is_key_pressed(KEY_CTRL):
+	if _has_selection and Input.is_action_pressed(&"board_grab"):
 		_press_cell = _selection.position
 		_press_point = _selection_handle_point()
 		_press_mouse = get_viewport().get_mouse_position()
@@ -439,7 +444,7 @@ func _left_pressed() -> void:
 		return
 
 	# Shift + click hollows out (or fills back in) the level that was clicked.
-	if Input.is_key_pressed(KEY_SHIFT):
+	if Input.is_action_pressed(&"board_hollow"):
 		var column := _pick(false) # shapes don't get in the way
 		if column:
 			_toggle_interior(column)

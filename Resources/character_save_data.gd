@@ -3,60 +3,51 @@ extends Resource
 
 ## Bump this if you ever remove/rename a field. Adding new @export fields needs no bump:
 ## older saves just load with the defaults declared here.
-const CURRENT_VERSION := 1
+## 2: widgets are saved under a text key worked out from the node (see sheet_key.gd), not an index.
+const CURRENT_VERSION := 2
 
 const InventoryItems := preload("res://code/charactersheet-scripts/inventory_items.gd")
 
 @export var version: int = CURRENT_VERSION
 @export var character_name: String = ""
 
-## LineEdit / TextEdit contents, keyed by each node's exported `index`.
-@export var texts: Dictionary[int, String] = {}
-## TextureButton toggle states, keyed by each button's `index`.
-@export var toggles: Dictionary[int, bool] = {}
-## Symbol chosen from the right-click popup, keyed by the button's `index`.
-## (The inventory doesn't use these any more, see `inventory`.)
-@export var symbols: Dictionary[int, String] = {}
+## LineEdit / TextEdit contents, keyed by each widget's save key (see sheet_key.gd).
+@export var text_values: Dictionary[String, String] = {}
+## TextureButton toggle states, keyed by each button's save key.
+@export var toggle_values: Dictionary[String, bool] = {}
 ## The items in the inventory grid. Each is {"symbol", "name", "note", "cells"}, see
 ## inventory_items.gd. Change it with set_inventory(), not directly.
 @export var inventory: Array[Dictionary] = []
 ## Appearance image stored as PNG bytes (far smaller than a raw Image resource).
 @export var appearance_png: PackedByteArray = PackedByteArray()
+## The dice formulas this sheet keeps for the dice roller: {"name", "formula"}, see
+## dice_formula.gd. Change them with set_dice_formulas(), not directly.
+@export var dice_formulas: Array[Dictionary] = []
 
 
-func get_text(index: int) -> String:
-	return texts[index] if texts.has(index) else ""
+func get_text(key: String) -> String:
+	return text_values[key] if text_values.has(key) else ""
 
-func set_text(index: int, value: String) -> void:
-	if get_text(index) == value:
+func set_text(key: String, value: String) -> void:
+	if get_text(key) == value:
 		return
 	if value.is_empty():
-		texts.erase(index)
+		text_values.erase(key)
 	else:
-		texts[index] = value
+		text_values[key] = value
 	emit_changed()
 
 
-func get_toggle(index: int) -> bool:
-	return toggles[index] if toggles.has(index) else false
+func get_toggle(key: String) -> bool:
+	return toggle_values[key] if toggle_values.has(key) else false
 
-func set_toggle(index: int, value: bool) -> void:
-	if get_toggle(index) == value:
+func set_toggle(key: String, value: bool) -> void:
+	if get_toggle(key) == value:
 		return
-	toggles[index] = value
-	emit_changed()
-
-
-func get_symbol(index: int) -> String:
-	return symbols[index] if symbols.has(index) else ""
-
-func set_symbol(index: int, value: String) -> void:
-	if get_symbol(index) == value:
-		return
-	if value.is_empty():
-		symbols.erase(index)
+	if value:
+		toggle_values[key] = true
 	else:
-		symbols[index] = value
+		toggle_values.erase(key)  # "off" is the default, so it needs no entry
 	emit_changed()
 
 
@@ -67,25 +58,6 @@ func set_inventory(items: Array) -> void:
 	if clean == inventory:
 		return
 	inventory = clean
-	emit_changed()
-
-
-## Turns an inventory made with the old sheet (a button per cell, with toggles and symbols 75 to 110)
-## into items, once. Does nothing for a save that has none of those cells.
-func convert_old_inventory() -> void:
-	var has_old_cells := false
-	for index in range(InventoryItems.OLD_FIRST_INDEX, InventoryItems.OLD_LAST_INDEX + 1):
-		if toggles.has(index) or symbols.has(index):
-			has_old_cells = true
-			break
-	if not has_old_cells:
-		return
-
-	if inventory.is_empty():
-		inventory = InventoryItems.items_from_old_cells(toggles, symbols)
-	for index in range(InventoryItems.OLD_FIRST_INDEX, InventoryItems.OLD_LAST_INDEX + 1):
-		toggles.erase(index)
-		symbols.erase(index)
 	emit_changed()
 
 
@@ -102,3 +74,13 @@ func get_appearance_texture() -> ImageTexture:
 		push_error("Saved appearance image for '%s' is corrupt." % character_name)
 		return null
 	return ImageTexture.create_from_image(image)
+
+
+## Replaces all the dice formulas (checked first: a formula that can't be read is dropped).
+## One call is one save, however many formulas changed.
+func set_dice_formulas(formulas: Array) -> void:
+	var clean := DiceFormula.clean_saved(formulas)
+	if clean == dice_formulas:
+		return
+	dice_formulas = clean
+	emit_changed()

@@ -1,0 +1,112 @@
+[gd_scene format=3 uid="uid://6ntmp0jdfldl"]
+
+[ext_resource type="PackedScene" uid="uid://dpdmehkvmy8eo" path="res://assets/3Dmodels/ironplaguetown.glb" id="1_paxxb"]
+[ext_resource type="Script" uid="uid://b2yk1rbmtxjm4" path="res://code/map/fog_of_war.gd" id="2_0cso3"]
+[ext_resource type="Script" uid="uid://c70pcdj3eorn2" path="res://code/combatgrid/rts_camera.gd" id="2_gldc4"]
+[ext_resource type="Shader" uid="uid://dcuojeo53qrxi" path="res://code/map/fog_of_war.gdshader" id="3_2klcf"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_yf5fn"]
+sky_top_color = Color(0.23137255, 0.23921569, 0.24705882, 1)
+sky_horizon_color = Color(0.23137255, 0.23921569, 0.24705882, 1)
+sky_cover_modulate = Color(0.23137255, 0.23921569, 0.24705882, 1)
+ground_bottom_color = Color(0.23137255, 0.23921569, 0.24705882, 1)
+ground_horizon_color = Color(0.23137255, 0.23921569, 0.24705882, 1)
+
+[sub_resource type="Sky" id="Sky_g4v7s"]
+sky_material = SubResource("ProceduralSkyMaterial_yf5fn")
+
+[sub_resource type="Environment" id="Environment_g4v7s"]
+background_mode = 2
+background_energy_multiplier = 0.23
+sky = SubResource("Sky_g4v7s")
+fog_mode = 1
+fog_density = 1.0
+fog_height = 9.85
+fog_height_density = 1.077
+volumetric_fog_enabled = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_g4v7s"]
+size = Vector3(104.06641, 1, 106.2854)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_g4v7s"]
+orientation = 2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_0cso3"]
+render_priority = 0
+shader = ExtResource("3_2klcf")
+shader_parameter/map_origin = Vector2(-52.805, -52.87)
+shader_parameter/map_world_size = Vector2(105.63, 105.705)
+shader_parameter/grid_size = Vector2(16, 16)
+shader_parameter/fog_color = Color(0, 0, 0, 1)
+shader_parameter/fog_opacity = 1.0
+shader_parameter/fog_outside_map = true
+shader_parameter/debug_view = 0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_57qmd"]
+
+[node name="3D_Map_Scene" type="Control" unique_id=1852694703]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="." unique_id=674436737]
+custom_minimum_size = Vector2(1920, 1080)
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="SubViewportContainer" unique_id=1537776972]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(1920, 1080)
+render_target_update_mode = 4
+
+[node name="fogholder" type="Node3D" parent="SubViewportContainer/SubViewport" unique_id=1904014176]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="SubViewportContainer/SubViewport/fogholder" unique_id=2071696904]
+transform = Transform3D(0.8497271, 0.07544221, 0.5217973, -0.52543896, 0.039831992, 0.8498985, 0.04333399, -0.99635434, 0.0734866, 0, 11.840288, 0)
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="SubViewportContainer/SubViewport/fogholder" unique_id=1658696753]
+environment = SubResource("Environment_g4v7s")
+
+[node name="ironplaguetown" parent="SubViewportContainer/SubViewport/fogholder" unique_id=1718307683 instance=ExtResource("1_paxxb")]
+
+[node name="StaticBody3D" type="StaticBody3D" parent="SubViewportContainer/SubViewport/fogholder/ironplaguetown" unique_id=1963970762]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SubViewportContainer/SubViewport/fogholder/ironplaguetown/StaticBody3D" unique_id=750874929]
+shape = SubResource("BoxShape3D_g4v7s")
+
+[node name="FogOfWar" type="Node3D" parent="SubViewportContainer/SubViewport/fogholder" unique_id=1199897141 node_paths=PackedStringArray("area_node")]
+script = ExtResource("2_0cso3")
+area_node = NodePath("area")
+build_pick_colliders = false
+
+[node name="Overlay" type="MeshInstance3D" parent="SubViewportContainer/SubViewport/fogholder/FogOfWar" unique_id=1930384997]
+extra_cull_margin = 16384.0
+mesh = SubResource("PlaneMesh_g4v7s")
+skeleton = NodePath("../..")
+surface_material_override/0 = SubResource("ShaderMaterial_0cso3")
+
+[node name="area" type="MeshInstance3D" parent="SubViewportContainer/SubViewport/fogholder/FogOfWar" unique_id=1096142421]
+transform = Transform3D(53.15, 0, 0, 0, 53.15, 0, 0, 0, 53.15, 0, 17.52826, 0)
+visible = false
+mesh = SubResource("PlaneMesh_57qmd")
+
+[node name="TextureRect" type="TextureRect" parent="SubViewportContainer/SubViewport/fogholder/FogOfWar" unique_id=707339646]
+offset_right = 40.0
+offset_bottom = 40.0
+metadata/_edit_use_anchors_ = true
+
+[node name="Node3D2" type="Node3D" parent="SubViewportContainer/SubViewport/fogholder" unique_id=1038267216 node_paths=PackedStringArray("camera")]
+script = ExtResource("2_gldc4")
+camera = NodePath("Camera3D")
+
+[node name="Camera3D" type="Camera3D" parent="SubViewportContainer/SubViewport/fogholder/Node3D2" unique_id=934861668]
+transform = Transform3D(1, 0, 0, 0, 0.31245857, 0.9499314, 0, -0.9499314, 0.31245857, 0, 45.83911, 39.778442)
+current = true

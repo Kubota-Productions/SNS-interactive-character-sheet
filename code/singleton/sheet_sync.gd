@@ -29,7 +29,7 @@ const IMAGE_MAX_BYTES := 200000
 
 ## Limits the host enforces on what a player sends (so a broken or hacked game can't flood it).
 const MAX_ENTRIES := 600
-const MAX_INDEX := 9999
+const MAX_KEY_LENGTH := 200
 const MAX_TEXT_LENGTH := 30000
 const MAX_NAME_LENGTH := 80
 const MAX_IMAGE_BYTES_ACCEPTED := 400000
@@ -171,9 +171,6 @@ func _flush() -> void:
 	var toggles := _diff(_sent["toggles"], now["toggles"], false)
 	if not toggles.is_empty():
 		delta["toggles"] = toggles
-	var symbols := _diff(_sent["symbols"], now["symbols"], "")
-	if not symbols.is_empty():
-		delta["symbols"] = symbols
 	if now["inventory"] != _sent["inventory"]:
 		delta["inventory"] = now["inventory"]  # the whole list: it is small
 
@@ -188,9 +185,8 @@ func _flush() -> void:
 func _snapshot(sheet) -> Dictionary:
 	return {
 		"name": str(sheet.get("character_name")),
-		"texts": _plain(sheet.get("texts")),
-		"toggles": _plain(sheet.get("toggles")),
-		"symbols": _plain(sheet.get("symbols")),
+		"texts": _plain(sheet.get("text_values")),
+		"toggles": _plain(sheet.get("toggle_values")),
 		"inventory": _plain_list(sheet.get("inventory")),
 	}
 
@@ -276,7 +272,6 @@ func submit_full(state: Dictionary) -> void:
 		"name": _clean_string(state.get("name", ""), MAX_NAME_LENGTH),
 		"texts": _clean_strings(state.get("texts", null)),
 		"toggles": _clean_toggles(state.get("toggles", null)),
-		"symbols": _clean_strings(state.get("symbols", null)),
 		"inventory": InventoryItems.clean_items(state.get("inventory", null)),
 	}
 
@@ -303,8 +298,6 @@ func submit_delta(delta: Dictionary) -> void:
 		clean["texts"] = _clean_strings(delta["texts"], true)
 	if delta.has("toggles"):
 		clean["toggles"] = _clean_toggles(delta["toggles"])
-	if delta.has("symbols"):
-		clean["symbols"] = _clean_strings(delta["symbols"], true)
 	if delta.has("inventory"):
 		clean["inventory"] = InventoryItems.clean_items(delta["inventory"])
 	models[id].apply_delta(clean)
@@ -328,8 +321,8 @@ static func _clean_string(value, max_length: int) -> String:
 	return (value as String).left(max_length)
 
 
-## Keeps only entries whose key is a sensible whole number and whose value is text.
-## With keep_empty the empty ones stay (a delta uses "" to mean "cleared").
+## Keeps only entries whose key is a sensible save key (a short, non-empty string) and whose value
+## is text. With keep_empty the empty ones stay (a delta uses "" to mean "cleared").
 static func _clean_strings(source, keep_empty: bool = false) -> Dictionary:
 	var out := {}
 	if typeof(source) != TYPE_DICTIONARY:
@@ -337,7 +330,7 @@ static func _clean_strings(source, keep_empty: bool = false) -> Dictionary:
 	for key in source:
 		if out.size() >= MAX_ENTRIES:
 			break
-		if typeof(key) != TYPE_INT or key < 0 or key > MAX_INDEX:
+		if not _is_valid_key(key):
 			continue
 		if typeof(source[key]) != TYPE_STRING:
 			continue
@@ -348,6 +341,10 @@ static func _clean_strings(source, keep_empty: bool = false) -> Dictionary:
 	return out
 
 
+static func _is_valid_key(key) -> bool:
+	return typeof(key) == TYPE_STRING and not (key as String).is_empty() and (key as String).length() <= MAX_KEY_LENGTH
+
+
 static func _clean_toggles(source) -> Dictionary:
 	var out := {}
 	if typeof(source) != TYPE_DICTIONARY:
@@ -355,7 +352,7 @@ static func _clean_toggles(source) -> Dictionary:
 	for key in source:
 		if out.size() >= MAX_ENTRIES:
 			break
-		if typeof(key) != TYPE_INT or key < 0 or key > MAX_INDEX:
+		if not _is_valid_key(key):
 			continue
 		if typeof(source[key]) != TYPE_BOOL:
 			continue

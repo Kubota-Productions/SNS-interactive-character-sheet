@@ -17,9 +17,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 config/name="SNSinteractivecharactersheet"
 run/main_scene="uid://dbgar0lsar2q6"
 config/features=PackedStringArray("4.7", "Mobile")
-boot_splash/bg_color=Color(0.839216, 0.121569, 0.14902, 1)
-boot_splash/stretch_mode=0
-boot_splash/image="uid://d2alfbutwehdx"
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/image="uid://b7l5r5ojout6t"
 config/icon="uid://d2alfbutwehdx"
 
 [audio]
@@ -31,6 +30,7 @@ buses/default_bus_layout="uid://bkf30gsw3gqgr"
 GlobalFunctions="*res://code/singleton/global_functions.gd"
 UISounds="*uid://bcqeeoy3e7pcp"
 Lobby="*uid://b36wk30pcb1cy"
+SceneFader="*uid://cwecuy6lsmo50"
 
 [display]
 
@@ -75,7 +75,7 @@ move_right={
 textures/canvas_textures/default_texture_filter=2
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.839216, 0.121569, 0.14902, 1)
+environment/defaults/default_clear_color=Color(0.3494022, 0.022397548, 0.034800313, 1)
 
 [steam]
 

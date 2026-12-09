@@ -15,17 +15,33 @@ var gm_selected_save_file: String = ""
 func _enter_tree() -> void:
 	list_save_files()
 	gm_list_save_files()
+	# The player can pick another save folder in the settings menu.
+	if not GlobalFunctions.save_location_changed.is_connected(_on_save_location_changed):
+		GlobalFunctions.save_location_changed.connect(_on_save_location_changed)
+
+func _on_save_location_changed() -> void:
+	selected_save_file = ""
+	gm_selected_save_file = ""
+	list_save_files()
+	gm_list_save_files()
 
 #region character sheet
+## The loading is handed to the game root, so the screen fades to black first and the save and
+## the scene are loaded while it is black (see Gameroot._switch_to).
+const SHEET_SCENE_PATH := "res://scenes/player_character_creator_scene.tscn"
+
 func _on_load_a_sheet_pressed() -> void:
-	if selected_save_file != "" and GlobalFunctions.load_character(selected_save_file):
-		get_parent()._switch_to(load("res://scenes/player_character_creator_scene.tscn"))
-	else:
+	if selected_save_file == "":
 		warning_dialog_character.popup_centered()
+		return
+	get_parent()._switch_to(
+		SHEET_SCENE_PATH,
+		GlobalFunctions.load_character.bind(selected_save_file),
+		warning_dialog_character.popup_centered  # shown if the save would not load
+	)
 
 func _on_add_a_sheet_pressed() -> void:
-	GlobalFunctions.new_character()
-	get_parent()._switch_to(load("res://scenes/player_character_creator_scene.tscn"))
+	get_parent()._switch_to(SHEET_SCENE_PATH, GlobalFunctions.new_character)
 
 func _on_delete_a_sheet_pressed() -> void:
 	if selected_save_file != "":
@@ -91,7 +107,7 @@ func _on_drivethrurpg_pressed() -> void:
 	
 #region file explorer
 func _on_open_folder_pressed() -> void:
-	var folder_path = OS.get_user_data_dir()
+	var folder_path = ProjectSettings.globalize_path(GlobalFunctions.save_root)
 	print("Opening save folder:", folder_path)
 	OS.shell_open(folder_path)
 	
@@ -141,19 +157,20 @@ func _show_gm_warning() -> void:
 
 
 func _on_load_a_gm_screen_pressed() -> void:
-	var scene := _gm_scene()
-	if gm_selected_save_file != "" and scene != null and GlobalFunctions.load_gamemaster(gm_selected_save_file):
-		get_parent()._switch_to(scene)
-	else:
-		_show_gm_warning()
-
-func _on_add_a_gm_screen_pressed() -> void:
-	var scene := _gm_scene()
-	if scene == null:
+	if gm_selected_save_file == "" or not ResourceLoader.exists(GM_SCENE_PATH):
 		_show_gm_warning()
 		return
-	GlobalFunctions.new_gamemaster()
-	get_parent()._switch_to(scene)
+	get_parent()._switch_to(
+		GM_SCENE_PATH,
+		GlobalFunctions.load_gamemaster.bind(gm_selected_save_file),
+		_show_gm_warning
+	)
+
+func _on_add_a_gm_screen_pressed() -> void:
+	if not ResourceLoader.exists(GM_SCENE_PATH):
+		_show_gm_warning()
+		return
+	get_parent()._switch_to(GM_SCENE_PATH, GlobalFunctions.new_gamemaster)
 
 func _on_delete_a_gm_screen_pressed() -> void:
 	if gm_selected_save_file != "":

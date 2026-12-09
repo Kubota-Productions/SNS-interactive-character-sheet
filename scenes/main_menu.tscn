@@ -5,6 +5,25 @@
 [ext_resource type="Texture2D" uid="uid://dianaweeeexk7" path="res://assets/imagefiles/SNSa4cover.png" id="2_ekxnf"]
 [ext_resource type="Shader" uid="uid://2qcjhmiysyba" path="res://assets/imagefiles/UI/wobblygrid.gdshader" id="3_wu84c"]
 [ext_resource type="Script" uid="uid://b203m6ynquqgb" path="res://assets/imagefiles/UI/mousefollowmenuui.gd" id="4_8ln24"]
+[ext_resource type="Script" uid="uid://cryxisj23ifd8" path="res://scenes/Mousefollowpaintwarp.gd" id="4_tbmy8"]
+[ext_resource type="Shader" uid="uid://d2r8p70sqdfpq" path="res://assets/imagefiles/UI/warpedpaint.gdshader" id="5_oa1go"]
+[ext_resource type="PackedScene" uid="uid://ckdt31fnjvcyk" path="res://scenes/SNS2.1.tscn" id="6_rtw2f"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_g4v7s"]
+shader = ExtResource("5_oa1go")
+shader_parameter/u_speed = 0.1
+shader_parameter/u_scale = 1.70000003278261
+shader_parameter/u_warp = 1.0
+shader_parameter/u_contrast = 1.10000000894072
+shader_parameter/u_gamma = 1.6
+shader_parameter/u_color_low = Color(0.33528537, 0, 0.0738791, 1)
+shader_parameter/u_color_mid_red = Color(0.5229065, 0, 0.09885088, 1)
+shader_parameter/u_color_high = Color(1, 0.28020942, 0.28141242, 1)
+shader_parameter/mouse_pos = Vector2(0.5, 0.5)
+shader_parameter/mouse_influence = 0.0
+shader_parameter/mouse_strength = 0.5
+shader_parameter/mouse_growth = 0.5
+shader_parameter/mouse_radius = 0.3
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_wu84c"]
 
@@ -50,6 +69,22 @@ offset_right = 1919.0
 offset_bottom = 1080.0
 theme = ExtResource("1_bqqt6")
 script = ExtResource("1_gmv32")
+
+[node name="paintwarp" type="ColorRect" parent="." unique_id=332539274]
+material = SubResource("ShaderMaterial_g4v7s")
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8732.443
+offset_top = -4912.0
+offset_right = 8732.443
+offset_bottom = 4912.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_tbmy8")
 
 [node name="ColorRect" type="ColorRect" parent="." unique_id=559238820]
 material = SubResource("ShaderMaterial_8ln24")
@@ -299,6 +334,13 @@ offset_bottom = 1031.0
 layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 6
+
+[node name="Control" parent="." unique_id=814563335 instance=ExtResource("6_rtw2f")]
+layout_mode = 1
+offset_left = -137.0
+offset_top = -280.0
+offset_right = -137.0
+offset_bottom = -280.0
 
 [connection signal="pressed" from="VBoxContainer/HBoxContainerMultiplayer/VBoxContainerMultiplayer/Host" to="." method="host_game"]
 [connection signal="text_changed" from="VBoxContainer/HBoxContainerMultiplayer/VBoxContainerMultiplayer/HBoxContainer/IPInput" to="." method="_on_ip_input_text_changed"]

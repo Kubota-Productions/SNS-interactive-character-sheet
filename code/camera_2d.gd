@@ -3,8 +3,9 @@ extends Camera2D
 ##
 ## Moving:   arrow keys (or move_left / move_right), or drag with the left mouse button.
 ##           Alt + drag works from anywhere, even from inside a text box.
-## Zooming:  mouse wheel (towards the mouse). Ctrl + wheel works from anywhere, even from inside
-##           a text box. Ctrl + "+" / Ctrl + "-" zoom from the keyboard, Ctrl + 0 shows everything.
+## Zooming:  mouse wheel (towards the mouse). Alt + wheel works from anywhere: over the combat
+##           view too (which is left alone while Alt is held) and from inside a text box.
+##           Ctrl + wheel also works from inside a text box. Ctrl + "+" / Ctrl + "-" zoom from the keyboard, Ctrl + 0 shows everything.
 ## Bounds:   automatic. The camera can't leave the content that is on screen (the pages, text
 ##           boxes, buttons, pictures and the combat view), and it can zoom out until all of that
 ##           content fits in the window. Content that appears later (for example the players'
@@ -37,6 +38,10 @@ extends Camera2D
 @export_group("")
 # Drag the instanced CombatScene root Control into this field.
 @export var combat_scene: Control
+# Other scenes that show a 3D view in a SubViewportContainer (the fog of war map, for example).
+# Drag each one's root Control in here. Over them the camera behaves as over the combat view:
+# the keys do not move it and the wheel is left to the 3D view (Alt still overrides).
+@export var extra_viewport_scenes: Array[Control] = []
 
 const IGNORE_GROUP := &"camera_ignore"
 
@@ -51,6 +56,8 @@ var mouse_over_combat: bool = false
 var alt_dragging: bool = false
 
 var combat_container: SubViewportContainer
+# How many of the 3D view containers the mouse is over right now.
+var _containers_hovered: int = 0
 
 # The area covered by the content, measured by update_bounds().
 var _bounds := Rect2()
@@ -97,14 +104,25 @@ func _ready() -> void:
 	combat_container.mouse_entered.connect(_on_combat_mouse_entered)
 	combat_container.mouse_exited.connect(_on_combat_mouse_exited)
 
+	for scene in extra_viewport_scenes:
+		var container := scene.get_node_or_null("SubViewportContainer") as SubViewportContainer if scene != null else null
+		if container == null:
+			push_warning("Main camera: an Extra Viewport Scene has no SubViewportContainer child.")
+			continue
+		container.mouse_filter = Control.MOUSE_FILTER_STOP
+		container.mouse_entered.connect(_on_combat_mouse_entered)
+		container.mouse_exited.connect(_on_combat_mouse_exited)
+
 
 func _on_combat_mouse_entered() -> void:
+	_containers_hovered += 1
 	mouse_over_combat = true
 	dragging = false
 
 
 func _on_combat_mouse_exited() -> void:
-	mouse_over_combat = false
+	_containers_hovered = maxi(_containers_hovered - 1, 0)
+	mouse_over_combat = _containers_hovered > 0
 	dragging = false
 
 
@@ -142,10 +160,20 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------------ dragging
 
-## Alt + left drag moves the camera no matter what is under the mouse or has keyboard focus
-## (a text field, the PDF viewer, the combat view). Returns true if the event was used, so the
-## caller can stop it from reaching anything else.
+## Alt + left drag moves the camera, and Alt + wheel zooms it, no matter what is under the mouse or
+## has keyboard focus (a text field, the PDF viewer, the combat view). Returns true if the event
+## was used, so the caller can stop it from reaching anything else.
 func alt_pan_input(event: InputEvent) -> bool:
+	# Alt + wheel zooms towards the mouse, even over the combat view (which would use the wheel
+	# for its own zoom) or in a text box. Both the press and the release of the wheel are used
+	# up, so neither of them reaches whatever is under the mouse.
+	if event is InputEventMouseButton and event.alt_pressed and (
+		event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN
+	):
+		if event.pressed:
+			_zoom_by(zoom_factor if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / zoom_factor, true)
+		return true
+
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and event.alt_pressed:
 			alt_dragging = true
@@ -343,11 +371,4 @@ func _keep_inside(value: float, low: float, high: float, view_length: float) -> 
 
 
 func _in_text_field() -> bool:
-	var focus_owner = get_viewport().gui_get_focus_owner()
-
-	return (
-		focus_owner is LineEdit
-		or focus_owner is TextEdit
-		or focus_owner is OptionButton
-		or focus_owner is HSlider
-	)
+	return Keybinds.is_typing(get_tree())
