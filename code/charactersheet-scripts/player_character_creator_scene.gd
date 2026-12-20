@@ -10,3 +10,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		GlobalFunctions.flush()
 		SettingsMenu.toggle(get_tree())
+
+func _ready() -> void:
+	var notes = load("res://code/gamemasterscreen-scripts/gm_notes.gd")
+	if notes != null:
+		var board = notes.new()
+		board.source = "character"
+		add_child(board)

@@ -26,7 +26,14 @@ extends Camera2D
 ## Free space around the content that the camera may show (in pixels of the scene).
 @export var bounds_margin: float = 80.0
 ## How often the content is measured again (in seconds).
-@export var bounds_refresh_interval: float = 0.25
+@export var bounds_refresh_interval: float = 0.5
+
+@export_group("Performance")
+## A 3D view (the combat grid, the map) that is scrolled out of the window stops drawing, and
+## starts again when it comes back into view. This saves a lot of work on the GM screen.
+@export var pause_offscreen_views: bool = true
+## How often (seconds) it checks which 3D views are in the window.
+@export var offscreen_check_interval: float = 0.1
 
 @export_group("Old limits (not used any more)")
 ## The bounds are automatic now. These are only kept so existing scenes keep loading.
@@ -56,8 +63,12 @@ var mouse_over_combat: bool = false
 var alt_dragging: bool = false
 
 var combat_container: SubViewportContainer
-# How many of the 3D view containers the mouse is over right now.
-var _containers_hovered: int = 0
+# The 3D view containers that are watched, and the ones the mouse is over right now.
+var _watched_containers: Array[Control] = []
+# The update mode each 3D view had before it was paused (SubViewport -> mode), and the check timer.
+var _view_modes: Dictionary = {}
+var _view_timer: float = 0.0
+var _hovered_containers: Array[Control] = []
 
 # The area covered by the content, measured by update_bounds().
 var _bounds := Rect2()
@@ -80,11 +91,26 @@ class AltPanCatcher extends Node:
 
 
 func _ready() -> void:
+	# Other scripts (the MapSlot) tell the camera about 3D views that appear while the game runs.
+	add_to_group(&"main_camera_2d")
+
 	# Alt + drag pans from anywhere. (Deferred: the parent is still setting up its children.)
 	var catcher := AltPanCatcher.new()
 	catcher.name = "AltPanCatcher"
 	catcher.camera = self
 	get_parent().add_child.call_deferred(catcher)
+
+	# Map slots load their map by themselves; ask them what they have once everything has started.
+	_watch_map_slots.call_deferred()
+
+	for scene in extra_viewport_scenes:
+		if scene is MapSlot:
+			continue  # a MapSlot reports its own map, whenever it has one
+		var container := scene.get_node_or_null("SubViewportContainer") as SubViewportContainer if scene != null else null
+		if container == null:
+			push_warning("Main camera: an Extra Viewport Scene has no SubViewportContainer child.")
+			continue
+		watch_container(container)
 
 	if combat_scene == null:
 		push_error("Main camera: Combat Scene has not been assigned.")
@@ -98,32 +124,83 @@ func _ready() -> void:
 		push_error("Main camera: Could not find SubViewportContainer in CombatScene.")
 		return
 
+	watch_container(combat_container)
+
+
+## Over a watched 3D view the keys do not move the camera and the wheel belongs to that view
+## (Alt still overrides). Safe to call again for the same view, and a view that is freed while
+## the mouse is over it is forgotten.
+func watch_container(container: Control) -> void:
+	if container == null or container in _watched_containers:
+		return
+	_watched_containers.append(container)
 	# Make sure the container receives mouse enter/exit events.
-	combat_container.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	combat_container.mouse_entered.connect(_on_combat_mouse_entered)
-	combat_container.mouse_exited.connect(_on_combat_mouse_exited)
-
-	for scene in extra_viewport_scenes:
-		var container := scene.get_node_or_null("SubViewportContainer") as SubViewportContainer if scene != null else null
-		if container == null:
-			push_warning("Main camera: an Extra Viewport Scene has no SubViewportContainer child.")
-			continue
-		container.mouse_filter = Control.MOUSE_FILTER_STOP
-		container.mouse_entered.connect(_on_combat_mouse_entered)
-		container.mouse_exited.connect(_on_combat_mouse_exited)
+	container.mouse_filter = Control.MOUSE_FILTER_STOP
+	container.mouse_entered.connect(_on_container_entered.bind(container))
+	container.mouse_exited.connect(_on_container_exited.bind(container))
+	container.tree_exiting.connect(_on_container_gone.bind(container))
 
 
-func _on_combat_mouse_entered() -> void:
-	_containers_hovered += 1
+func _watch_map_slots() -> void:
+	for slot in get_tree().get_nodes_in_group(MapSlot.GROUP):
+		watch_container((slot as MapSlot).get_container())
+
+
+func _on_container_entered(container: Control) -> void:
+	if not container in _hovered_containers:
+		_hovered_containers.append(container)
 	mouse_over_combat = true
 	dragging = false
 
 
-func _on_combat_mouse_exited() -> void:
-	_containers_hovered = maxi(_containers_hovered - 1, 0)
-	mouse_over_combat = _containers_hovered > 0
+func _on_container_exited(container: Control) -> void:
+	_hovered_containers.erase(container)
+	mouse_over_combat = not _hovered_containers.is_empty()
 	dragging = false
+
+
+func _on_container_gone(container: Control) -> void:
+	_watched_containers.erase(container)
+	_on_container_exited(container)
+	var view := _viewport_of(container)
+	if view != null:
+		_view_modes.erase(view)
+
+
+func _viewport_of(container: Control) -> SubViewport:
+	for child in container.get_children():
+		if child is SubViewport:
+			return child
+	return null
+
+
+## Draws a watched 3D view only while some of it is in the window. A paused view keeps its last
+## picture, and draws again within a tenth of a second of coming back into view.
+func _update_view_rendering() -> void:
+	if not pause_offscreen_views:
+		_restore_all_views()
+		return
+	var window := get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, get_viewport_rect().size)
+	window = window.grow(48.0)
+	for container in _watched_containers:
+		if not is_instance_valid(container):
+			continue
+		var view := _viewport_of(container)
+		if view == null:
+			continue
+		if not _view_modes.has(view):
+			_view_modes[view] = view.render_target_update_mode
+		var shown := window.intersects(container.get_global_rect())
+		var wanted: int = _view_modes[view] if shown else SubViewport.UPDATE_DISABLED
+		if view.render_target_update_mode != wanted:
+			view.render_target_update_mode = wanted as SubViewport.UpdateMode
+
+
+func _restore_all_views() -> void:
+	for view in _view_modes:
+		if is_instance_valid(view):
+			view.render_target_update_mode = _view_modes[view] as SubViewport.UpdateMode
+	_view_modes.clear()
 
 
 func _process(delta: float) -> void:
@@ -134,6 +211,11 @@ func _process(delta: float) -> void:
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
 		update_bounds()
+
+	_view_timer -= delta
+	if _view_timer <= 0.0:
+		_view_timer = offscreen_check_interval
+		_update_view_rendering()
 
 	# Only the keyboard movement is switched off over the combat view or in a text field. The
 	# position below must always be applied, or an Alt + drag would do nothing in those cases.
@@ -312,6 +394,11 @@ func _scan(node: Node) -> void:
 	if node is CanvasItem and not (node as CanvasItem).visible:
 		return  # hidden, and so is everything inside it
 	if node.is_in_group(IGNORE_GROUP):
+		return
+	# A node that knows its own size (the players' sheet copies on the GM screen) says it here,
+	# so its hundreds of widgets don't each have to be measured.
+	if node.has_method("camera_content_rect"):
+		_add_rect(node.camera_content_rect())
 		return
 
 	if node is Control:

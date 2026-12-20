@@ -74,11 +74,13 @@ corner_radius_bottom_left = 40
 [sub_resource type="ImageTexture" id="ImageTexture_1412q"]
 
 [resource]
+default_font = ExtResource("1_xg4vi")
 Button/colors/font_color = Color(0, 0, 0, 1)
 Button/colors/font_focus_color = Color(0, 0, 0, 1)
 Button/colors/font_hover_color = Color(0, 0, 0, 1)
 Button/colors/font_hover_pressed_color = Color(0, 0, 0, 1)
 Button/colors/font_pressed_color = Color(0, 0, 0, 1)
+Button/font_sizes/font_size = 16
 Button/fonts/font = ExtResource("1_xg4vi")
 Button/styles/focus = SubResource("StyleBoxFlat_j2o4w")
 Button/styles/hover = SubResource("StyleBoxFlat_1412q")

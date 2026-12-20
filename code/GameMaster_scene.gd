@@ -6,6 +6,9 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	# Shows every connected player's character sheet on this screen (live, view only).
+	var notes = load("res://code/gamemasterscreen-scripts/gm_notes.gd")
+	if notes != null:
+		add_child(notes.new())
 	var sheet_wall = load("res://code/gm_sheet_wall.gd")
 	if sheet_wall != null:
 		add_child(sheet_wall.new())

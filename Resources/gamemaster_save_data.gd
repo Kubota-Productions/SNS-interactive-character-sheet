@@ -41,6 +41,17 @@ func set_dice_formulas(formulas: Array) -> void:
 	dice_formulas = clean
 	emit_changed()
 
+@export var notes: Array[Dictionary] = []
+
+func set_notes(list: Array) -> void:
+	var clean: Array[Dictionary] = []
+	for entry in list:
+		if entry is Dictionary:
+			clean.append(entry)
+	if clean == notes:
+		return
+	notes.assign(clean)
+	emit_changed()
 
 ## The saved fog of a map: {"w", "h", "d"} (see fog_masks), or an empty dictionary if there is none.
 func get_fog(key: String) -> Dictionary:

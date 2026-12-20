@@ -251,7 +251,7 @@ func _add_extra_rows() -> void:
 
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 8.0
-	for node in [gap, SaveLocationSection.new(), keybinds_button]:
+	for node in [gap, SaveLocationSection.new(), MapSetting.Row.new(), keybinds_button]:
 		column.add_child(node)
 		column.move_child(node, spot)
 		spot += 1

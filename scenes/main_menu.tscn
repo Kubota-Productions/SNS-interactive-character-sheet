@@ -300,18 +300,21 @@ Bugfixing by IngoPlane
 Consulting by ScaleShift"
 
 [node name="ScrollContainerplayer" type="ScrollContainer" parent="." unique_id=1701923099]
+clip_contents = false
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -473.0
+offset_left = -440.0
 offset_top = -509.0
-offset_right = -323.0
+offset_right = -290.0
 offset_bottom = 491.0
 grow_horizontal = 2
 grow_vertical = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 0
 
 [node name="HBoxContainer" type="VBoxContainer" parent="ScrollContainerplayer" unique_id=920175258]
 layout_mode = 2
@@ -324,11 +327,14 @@ scale = Vector2(0.299194, 0.299194)
 texture = ExtResource("2_ekxnf")
 
 [node name="ScrollContainergamemaster" type="ScrollContainer" parent="." unique_id=501919904]
+clip_contents = false
 layout_mode = 0
-offset_left = 647.0
+offset_left = 686.0
 offset_top = 31.0
-offset_right = 797.0
+offset_right = 836.0
 offset_bottom = 1031.0
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 0
 
 [node name="HBoxContainer" type="VBoxContainer" parent="ScrollContainergamemaster" unique_id=824122160]
 layout_mode = 2

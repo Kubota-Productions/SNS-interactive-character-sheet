@@ -85,6 +85,8 @@ enum Role { AUTO, GAMEMASTER, PLAYER }
 	set(value):
 		area_size = value
 		_refresh()
+var _area_timer := 0.0
+const AREA_CHECK_INTERVAL := 0.25
 
 @export_group("Revealing")
 ## Hold this mouse button to reveal the squares under the mouse.
@@ -203,6 +205,9 @@ func _process(delta: float) -> void:
 	_timer += delta
 	if _timer >= update_interval:
 		_timer = 0.0
+	_area_timer += delta
+	if _area_timer >= AREA_CHECK_INTERVAL:
+		_area_timer = 0.0
 		if area_node != null:
 			_refresh()  # follows the Area Node if it is moved or scaled while the game runs
 		if _authority:
@@ -629,6 +634,12 @@ func _refresh_role() -> void:
 	_held_button = MOUSE_BUTTON_NONE
 	_has_last = false
 	_send_look()  # the GM and the players see the fog with a different opacity
+	print("FogOfWar '%s': this machine is the %s (%s, FogSync %s, role setting %s)." % [
+		map_key,
+		"GM" if _authority else "player",
+		"in a lobby" if _online else "no lobby",
+		"found" if _sync != null else "MISSING",
+		Role.keys()[role]])
 
 	if _authority:
 		_ensure_pick_colliders()

@@ -4,25 +4,35 @@ extends Node2D
 ## Add it to the GM scene with one line (see GameMaster_scene.gd):
 ##     add_child(load("res://code/gm_sheet_wall.gd").new())
 ##
-## The sheets sit in a row to the right of the 3D combat view, one per player, in the order the
-## players' sheets arrived. A small bar at the top of the screen jumps the camera to a sheet.
+## The sheets are stacked one under the other, below the 3D combat view and the 3D map view, one
+## per player, in the order the players' sheets arrived. Where "below" is gets measured from the
+## 3D views themselves, so a sheet can never land on top of them. A small bar at the top of the
+## screen jumps the camera to a sheet.
 ## Where the data comes from: SheetSync (/root/Lobby/SheetSync) keeps a view-only copy of every
 ## connected player's sheet, and each gm_sheet_view.gd draws one of those copies.
 
 const ViewScript := preload("res://code/gamemasterscreen-scripts/gm_sheet_view.gd")
 
-## Where the first sheet goes: just right of the combat view, which ends at x = 3843.
-const FIRST_SHEET_X := 3963.0
-const SHEET_TOP := 0.0
-## Distance from one sheet to the next (a sheet is 2420 wide).
-const SHEET_SPACING := 2520.0
+## The sheets go below the 3D views (every SubViewportContainer in this scene: the combat grid, the
+## map). This is the empty gap left between the lowest view and the first sheet.
+const GAP_BELOW_VIEWS := 160.0
+## Used only if no 3D view is found at all: where the first sheet goes.
+const FALLBACK_ORIGIN := Vector2(0.0, 1240.0)
+## Height of one sheet (its two pages are about 2045 x 715) plus the empty space between two sheets.
+const SHEET_HEIGHT := 720.0
+## Empty space between two sheets.
+const SHEET_GAP := 100.0
+## How often (seconds) the position of the stack is re-measured, since the map loads a moment late.
+const RELAYOUT_INTERVAL := 1.0
 
 var _sync = null
 var _lobby = null
 var _camera = null
 
 var _views: Dictionary = {}  # peer id -> sheet view
-var _slots: Dictionary = {}  # peer id -> position in the row (0 = first)
+var _slots: Dictionary = {}  # peer id -> position in the stack (0 = top)
+var _origin := Vector2.INF  # where slot 0 currently is
+var _relayout_timer := 0.0
 
 var _bar: PanelContainer = null
 var _bar_row: HBoxContainer = null
@@ -58,7 +68,7 @@ func _add_view(id: int) -> void:
 	var slot := _free_slot()
 	var view = ViewScript.new()
 	view.name = "Sheet_%d" % id
-	view.position = Vector2(FIRST_SHEET_X + slot * SHEET_SPACING, SHEET_TOP)
+	view.position = _slot_position(slot)
 	add_child(view)
 
 	if not view.setup(id, _sync.name_of(id), _sync.models[id]):
@@ -80,7 +90,7 @@ func _remove_view(id: int) -> void:
 	_rebuild_bar()
 
 
-## The first free place in the row. A player who leaves frees their place; the other sheets stay
+## The first free place in the stack. A player who leaves frees their place; the other sheets stay
 ## where they are, so nothing jumps around while the GM is looking at it.
 func _free_slot() -> int:
 	var used := _slots.values()
@@ -88,6 +98,63 @@ func _free_slot() -> int:
 	while slot in used:
 		slot += 1
 	return slot
+
+
+## Where a slot is: slot 0 at the origin, every next one a sheet-height further down.
+func _slot_position(slot: int) -> Vector2:
+	if _origin == Vector2.INF:
+		_origin = _measure_origin()
+	return _origin + Vector2(0.0, slot * (SHEET_HEIGHT + SHEET_GAP))
+
+
+## Looks at every 3D view on the screen (the combat grid, the map) and returns the spot just below
+## the lowest one, lined up with the left-most one.
+func _measure_origin() -> Vector2:
+	var left := INF
+	var bottom := -INF
+	var root: Node = get_tree().current_scene
+	if root == null:
+		root = get_parent()
+	for node in _find_views(root):
+		var rect: Rect2 = node.get_global_rect()
+		if rect.size.x <= 1.0 or rect.size.y <= 1.0:
+			continue
+		left = minf(left, rect.position.x)
+		bottom = maxf(bottom, rect.end.y)
+	if bottom == -INF:
+		return FALLBACK_ORIGIN
+	return Vector2(left, bottom + GAP_BELOW_VIEWS)
+
+
+func _find_views(node: Node) -> Array:
+	var found: Array = []
+	# Not 3D views: this wall's own sheets, anything drawn on screen, 3D, and (below) the insides of
+	# a 3D view. Skipping them keeps this from walking thousands of nodes.
+	if node == self or node is CanvasLayer or node is Node3D or node is Window:
+		return found
+	if node is SubViewportContainer:
+		if node.is_visible_in_tree():
+			found.append(node)
+		return found  # what is inside it is another viewport
+	for child in node.get_children():
+		found.append_array(_find_views(child))
+	return found
+
+
+func _process(delta: float) -> void:
+	if _views.is_empty():
+		return
+	_relayout_timer -= delta
+	if _relayout_timer > 0.0:
+		return
+	_relayout_timer = RELAYOUT_INTERVAL
+	var origin := _measure_origin()
+	if _origin != Vector2.INF and origin.distance_to(_origin) < 1.0:
+		return
+	_origin = origin
+	for id in _views:
+		_views[id].position = _slot_position(_slots[id])
+	_refresh_camera_bounds()
 
 
 func _on_players_changed() -> void:

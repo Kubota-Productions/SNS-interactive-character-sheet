@@ -33,6 +33,11 @@ const MAX_KEY_LENGTH := 200
 const MAX_TEXT_LENGTH := 30000
 const MAX_NAME_LENGTH := 80
 const MAX_IMAGE_BYTES_ACCEPTED := 400000
+## The player's notes (shown to the GM on that player's sheet copy). Each note's title and text are
+## cut to these lengths, and only this many notes are sent.
+const MAX_NOTES := 40
+const MAX_NOTE_TITLE := 60
+const MAX_NOTE_TEXT := 4000
 
 ## Host side: a new player's sheet has arrived / a player's sheet is gone.
 signal sheet_added(peer_id: int)
@@ -173,6 +178,8 @@ func _flush() -> void:
 		delta["toggles"] = toggles
 	if now["inventory"] != _sent["inventory"]:
 		delta["inventory"] = now["inventory"]  # the whole list: it is small
+	if now["notes"] != _sent["notes"]:
+		delta["notes"] = now["notes"]  # the whole list too
 
 	if not delta.is_empty():
 		_sent = now
@@ -188,6 +195,7 @@ func _snapshot(sheet) -> Dictionary:
 		"texts": _plain(sheet.get("text_values")),
 		"toggles": _plain(sheet.get("toggle_values")),
 		"inventory": _plain_list(sheet.get("inventory")),
+		"notes": clean_notes(sheet.get("notes")),
 	}
 
 
@@ -273,6 +281,7 @@ func submit_full(state: Dictionary) -> void:
 		"texts": _clean_strings(state.get("texts", null)),
 		"toggles": _clean_toggles(state.get("toggles", null)),
 		"inventory": InventoryItems.clean_items(state.get("inventory", null)),
+		"notes": clean_notes(state.get("notes", null)),
 	}
 
 	var is_new := not models.has(id)
@@ -300,6 +309,8 @@ func submit_delta(delta: Dictionary) -> void:
 		clean["toggles"] = _clean_toggles(delta["toggles"])
 	if delta.has("inventory"):
 		clean["inventory"] = InventoryItems.clean_items(delta["inventory"])
+	if delta.has("notes"):
+		clean["notes"] = clean_notes(delta["notes"])
 	models[id].apply_delta(clean)
 
 
@@ -339,6 +350,42 @@ static func _clean_strings(source, keep_empty: bool = false) -> Dictionary:
 			continue
 		out[key] = text
 	return out
+
+
+## The player's notes in a safe, plain form: {"id", "title", "text", "x", "y", "expanded"}. Used on
+## the player's machine before sending and again on the host for whatever arrives.
+static func clean_notes(source) -> Array:
+	var out: Array = []
+	if typeof(source) != TYPE_ARRAY:
+		return out
+	for entry in source:
+		if out.size() >= MAX_NOTES:
+			break
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		out.append({
+			"id": _clean_int(entry.get("id", 0)),
+			"title": _clean_string(entry.get("title", ""), MAX_NOTE_TITLE),
+			"text": _clean_string(entry.get("text", ""), MAX_NOTE_TEXT),
+			"x": _clean_coordinate(entry.get("x", 0.0)),
+			"y": _clean_coordinate(entry.get("y", 0.0)),
+			"expanded": entry.get("expanded", true) == true,
+		})
+	return out
+
+
+static func _clean_int(value) -> int:
+	if typeof(value) == TYPE_INT:
+		return value
+	if typeof(value) == TYPE_FLOAT and is_finite(value):
+		return int(value)
+	return 0
+
+
+static func _clean_coordinate(value) -> float:
+	if (typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT) and is_finite(float(value)):
+		return clampf(float(value), -100000.0, 100000.0)
+	return 0.0
 
 
 static func _is_valid_key(key) -> bool:

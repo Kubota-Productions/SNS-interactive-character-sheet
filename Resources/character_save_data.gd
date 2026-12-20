@@ -84,3 +84,16 @@ func set_dice_formulas(formulas: Array) -> void:
 		return
 	dice_formulas = clean
 	emit_changed()
+
+## The player's notes: {"id", "title", "text", "x", "y", "expanded"}. Change them with set_notes().
+@export var notes: Array[Dictionary] = []
+
+func set_notes(list: Array) -> void:
+	var clean: Array[Dictionary] = []
+	for entry in list:
+		if entry is Dictionary:
+			clean.append(entry)
+	if clean == notes:
+		return
+	notes.assign(clean)
+	emit_changed()

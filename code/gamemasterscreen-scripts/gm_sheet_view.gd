@@ -13,6 +13,7 @@ extends Node2D
 ## one thing here that reacts to the mouse (it shows an item's name and note when you hover it).
 ## Nothing in here is ever saved, and nothing is ever sent back to the player.
 
+const NoteScript := preload("res://code/gamemasterscreen-scripts/gm_note.gd")
 const InventoryItems := preload("res://code/charactersheet-scripts/inventory_items.gd")
 const InventoryGridScript := preload("res://code/charactersheet-scripts/inventory_grid.gd")
 const SheetKey := preload("res://code/charactersheet-scripts/sheet_key.gd")
@@ -24,15 +25,18 @@ const SHEET_WIDGET_SCRIPTS := ["CharacterSheet_textedit.gd", "CharacterSheet_lin
 
 const SHEET_SCENE_PATH := "res://scenes/player_character_creator_scene.tscn"
 
-## The sheet is about this big (the widgets reach x = 2389, y = 1071).
-const SHEET_SIZE := Vector2(2420, 1080)
+## The sheet's pages are about this big (two pages, 2045 x 715). The camera uses this to know how
+## big the sheet is, instead of measuring every widget on it.
+const CONTENT_SIZE := Vector2(2060, 720)
 
 ## Parts of the sheet scene that must not exist on the GM screen. A node is removed if its name,
 ## its script, the scene it came from, or its type is on one of these lists.
-const REMOVE_NAMES := ["Camera2D", "backgrounddots", "DiceRoller", "3Dcombatscene", "PDF"]
-const REMOVE_SCRIPTS := ["camera_2d.gd", "gamepdf.gd", "audioplayerscript.gd", "mousefollowmenuui.gd", "dice_roller.gd"]
-const REMOVE_SCENES := ["combat_scene_3D.tscn", "3D_DiceRoller.tscn"]
-const REMOVE_TYPES := ["Camera2D", "Camera3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Window"]
+## (The 3D map with the fog of war must never be in a copy: its viewport would draw a second map on
+## the GM screen. Any SubViewportContainer is removed too, so a 3D view added later is covered.)
+const REMOVE_NAMES := ["Camera2D", "backgrounddots", "DiceRoller", "3Dcombatscene", "3D_Map_Scene", "PDF"]
+const REMOVE_SCRIPTS := ["camera_2d.gd", "gamepdf.gd", "audioplayerscript.gd", "mousefollowmenuui.gd", "dice_roller.gd", "fog_of_war.gd", "map_slot.gd"]
+const REMOVE_SCENES := ["combat_scene_3D.tscn", "3D_Map_Scene.tscn", "3D_DiceRoller.tscn"]
+const REMOVE_TYPES := ["Camera2D", "Camera3D", "SubViewportContainer", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Window"]
 
 var peer_id: int = 0
 var player_name: String = ""
@@ -44,13 +48,15 @@ var _toggle_widgets: Dictionary = {}  # save key -> [button]
 var _name_widgets: Array = []  # the LineEdits that show the character's name
 
 # The inventory: where the sheet's own inventory was, so a read-only grid can take its place.
+var _notes_layer: Node2D = null  # the player's notes, drawn on top of the sheet copy
+var _note_views: Dictionary = {}  # note id -> the read-only note
+var _player_expanded: Dictionary = {}  # note id -> whether the player has it expanded
 var _inventory_parent: Node = null
 var _inventory_area := Rect2()
 var _inventory_texture: Texture2D = null
 var _inventory_grid = null  # the read-only InventoryGrid
 var _appearance_rect: TextureRect = null
 var _default_appearance: Texture2D = null
-var _tag: Label = null
 
 
 ## Builds the view. Returns false if the sheet scene couldn't be loaded.
@@ -64,42 +70,28 @@ func setup(p_peer_id: int, p_player_name: String, model) -> bool:
 		push_error("GM sheet view: could not load " + SHEET_SCENE_PATH)
 		return false
 
-	# A plain dark panel behind the sheet, so it is clear where this player's sheet ends.
-	var backing := ColorRect.new()
-	backing.name = "Backing"
-	backing.color = Color(0.07, 0.07, 0.09)
-	backing.size = SHEET_SIZE
-	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backing)
-
 	# The copy is made inert BEFORE it is added to the scene, so none of its code ever runs.
 	var sheet := scene.instantiate()
 	sheet.name = "Sheet"
 	_make_inert(sheet)
 	add_child(sheet)
 
-	_tag = Label.new()
-	_tag.name = "NameTag"
-	_tag.position = Vector2(1545, 10)
-	_tag.size = Vector2(860, 80)
-	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tag.clip_text = true
-	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tag.add_theme_font_size_override("font_size", 40)
-	_tag.add_theme_color_override("font_color", Color.WHITE)
-	_tag.add_theme_color_override("font_outline_color", Color.BLACK)
-	_tag.add_theme_constant_override("outline_size", 8)
-	add_child(_tag)
+	_notes_layer = Node2D.new()
+	_notes_layer.name = "PlayerNotes"
+	add_child(_notes_layer)
 
 	_model.updated.connect(_on_model_updated)
 	_refresh_all()
 	return true
 
 
+## Asked by the GM camera (camera_2d.gd) while it works out how far it may scroll.
+func camera_content_rect() -> Rect2:
+	return Rect2(global_position, CONTENT_SIZE)
+
+
 func set_player_name(new_name: String) -> void:
 	player_name = new_name
-	_refresh_tag()
 
 
 # ------------------------------------------------------------------ making the copy inert
@@ -222,6 +214,23 @@ func _should_remove(node: Node) -> bool:
 	return false
 
 
+## The TextureRect that shows the character's picture on the appearance button: the first
+## TextureRect inside the button, else a new one that fills it. (Kept here, so this file does not
+## depend on which version of add_image.gd the project has.)
+func _appearance_display(button: Node) -> TextureRect:
+	var existing := button.find_children("*", "TextureRect", true, false)
+	if not existing.is_empty():
+		return existing[0] as TextureRect
+	var rect := TextureRect.new()
+	rect.name = "TextureRect"
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(rect)
+	return rect
+
+
 ## Works out what a widget of the sheet shows (this must run while its script is still there:
 ## a widget's `save_key` is a variable of that script).
 func _note_widget(node: Node) -> void:
@@ -235,9 +244,8 @@ func _note_widget(node: Node) -> void:
 		return
 
 	if file == "add_image.gd" or node.name == "Appearancebutton":
-		_appearance_rect = node.get_node_or_null("TextureRect") as TextureRect
-		if _appearance_rect != null:
-			_default_appearance = _appearance_rect.texture
+		_appearance_rect = _appearance_display(node)
+		_default_appearance = _appearance_rect.texture
 		return
 
 	if not (file in SHEET_WIDGET_SCRIPTS):
@@ -270,9 +278,10 @@ func _on_model_updated(kind: String, key: String) -> void:
 			_show_inventory()
 		"name":
 			_show_name()
-			_refresh_tag()
 		"image":
 			_show_image()
+		"notes":
+			_show_notes()
 
 
 func _refresh_all() -> void:
@@ -283,7 +292,7 @@ func _refresh_all() -> void:
 	_show_inventory()
 	_show_name()
 	_show_image()
-	_refresh_tag()
+	_show_notes()
 
 
 func _show_text(key: String) -> void:
@@ -317,10 +326,37 @@ func _show_image() -> void:
 	_appearance_rect.texture = texture if texture != null else _default_appearance
 
 
-func _refresh_tag() -> void:
-	if _tag == null:
+
+
+## The player's notes, where the player put them on their sheet (kept inside the sheet's area, so a
+## note dragged far away on their screen can't land on another sheet here).
+func _show_notes() -> void:
+	if _notes_layer == null:
 		return
-	var text := player_name
-	if _model.character_name != "":
-		text += "  -  " + _model.character_name
-	_tag.text = text + "   (view only)"
+	var present := {}
+	for data in _model.get_notes():
+		var id := int(data.get("id", 0))
+		present[id] = true
+		var spot := Vector2(
+			clampf(float(data.get("x", 0.0)), 0.0, CONTENT_SIZE.x - 60.0),
+			clampf(float(data.get("y", 0.0)), 0.0, CONTENT_SIZE.y - 40.0)
+		)
+		var expanded := bool(data.get("expanded", true))
+		var follow: bool = not _player_expanded.has(id) or _player_expanded[id] != expanded
+		_player_expanded[id] = expanded
+
+		var note = _note_views.get(id)
+		if note == null:
+			note = NoteScript.new()
+			note.make_read_only()
+			note.note_id = id
+			_notes_layer.add_child(note)
+			_note_views[id] = note
+			follow = true
+		note.show_data(data, follow, spot)
+
+	for id in _note_views.keys():
+		if not present.has(id):
+			_note_views[id].queue_free()
+			_note_views.erase(id)
+			_player_expanded.erase(id)

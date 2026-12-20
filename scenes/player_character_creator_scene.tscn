@@ -7,6 +7,8 @@
 [ext_resource type="Script" uid="uid://b203m6ynquqgb" path="res://assets/imagefiles/UI/mousefollowmenuui.gd" id="4_a0p86"]
 [ext_resource type="Script" uid="uid://cryxisj23ifd8" path="res://scenes/Mousefollowpaintwarp.gd" id="4_pt27e"]
 [ext_resource type="Texture2D" uid="uid://dw6vu8lcr1m8t" path="res://scenes/pdfimport/page_1.png" id="8_8ogmd"]
+[ext_resource type="Script" uid="uid://bmxi8oe2dvj3r" path="res://code/map_slot.gd" id="9_apn5v"]
+[ext_resource type="PackedScene" uid="uid://m4ie1xhnf3eg" path="res://scenes/PDF.tscn" id="10_apn5v"]
 [ext_resource type="Script" uid="uid://dgaqaokifjpfj" path="res://code/charactersheet-scripts/CharacterSheet_textedit.gd" id="10_sudvb"]
 [ext_resource type="Script" uid="uid://3jpwgrofsnql" path="res://code/charactersheet-scripts/add_image.gd" id="12_3ia27"]
 [ext_resource type="Script" uid="uid://cdyitwb357sub" path="res://code/charactersheet-scripts/line_editname.gd" id="15_amb5h"]
@@ -77,8 +79,16 @@ script = ExtResource("1_miv1v")
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1942366885 node_paths=PackedStringArray("combat_scene")]
 position = Vector2(500, 540)
 script = ExtResource("2_hwnst")
+move_speed = null
+mouse_sensitivity = null
+zoom_factor = null
+max_zoom = null
+min_zoom = null
+bounds_margin = null
+bounds_refresh_interval = null
 left_limit = -100.0
 right_limit = 2000.0
+up_limit = null
 down_limit = 2000.0
 combat_scene = NodePath("../3Dcombatscene")
 
@@ -130,11 +140,26 @@ offset_right = -232.0
 offset_bottom = 568.0
 
 [node name="3Dcombatscene" parent="." unique_id=1316443257 instance=ExtResource("26_l13rv")]
-visible = false
-offset_left = -949.0
-offset_top = 724.0
-offset_right = -949.0
-offset_bottom = 724.0
+offset_left = 12.0
+offset_top = 723.0
+offset_right = 12.0
+offset_bottom = 723.0
+
+[node name="mapspawn" type="Control" parent="." unique_id=1969433386]
+layout_mode = 3
+anchors_preset = 0
+offset_left = -1932.0
+offset_top = 723.0
+offset_right = -1892.0
+offset_bottom = 763.0
+script = ExtResource("9_apn5v")
+scene_path = "uid://6ntmp0jdfldl"
+
+[node name="Pdf" parent="." unique_id=1335228083 instance=ExtResource("10_apn5v")]
+offset_left = -1963.0
+offset_top = -372.0
+offset_right = -1963.0
+offset_bottom = -372.0
 
 [node name="Scroll" type="ScrollContainer" parent="." unique_id=1754480324]
 clip_contents = false

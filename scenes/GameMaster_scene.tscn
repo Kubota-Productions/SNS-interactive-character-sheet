@@ -10,8 +10,8 @@
 [ext_resource type="Script" uid="uid://bx4pc2vord1iq" path="res://code/gamemasterscreen-scripts/save_GM_screen.gd" id="6_g08xg"]
 [ext_resource type="Script" uid="uid://c82qnv7f7o1d1" path="res://code/gamemasterscreen-scripts/text_edit.gd" id="7_8jyxo"]
 [ext_resource type="PackedScene" uid="uid://cmyf7lq7gwdva" path="res://scenes/3D_DiceRoller.tscn" id="8_ile6x"]
+[ext_resource type="Script" uid="uid://bmxi8oe2dvj3r" path="res://code/map_slot.gd" id="8_pkbpt"]
 [ext_resource type="PackedScene" uid="uid://m4ie1xhnf3eg" path="res://scenes/PDF.tscn" id="9_764df"]
-[ext_resource type="PackedScene" uid="uid://6ntmp0jdfldl" path="res://scenes/Fogofwar.tscn" id="12_pkbpt"]
 
 [sub_resource type="GDScript" id="GDScript_ey3y0"]
 script/source = "extends Node2D
@@ -25,6 +25,11 @@ func _ready() -> void:
 	var sheet_wall = load(\"res://code/gamemasterscreen-scripts/gm_sheet_wall.gd\")
 	if sheet_wall != null:
 		add_child(sheet_wall.new())
+
+	# The GM's notes.
+	var notes = load(\"res://code/gamemasterscreen-scripts/gm_notes.gd\")
+	if notes != null:
+		add_child(notes.new())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(\"ui_cancel\"):
@@ -95,7 +100,7 @@ left_limit = -100.0
 right_limit = 9500.0
 down_limit = 1000.0
 combat_scene = NodePath("../Control/3D_Combat_Scene")
-extra_viewport_scenes = [NodePath("../Control/3D_Map_Scene")]
+extra_viewport_scenes = [NodePath("")]
 
 [node name="backgrounddots" type="Control" parent="." unique_id=1102672173]
 layout_mode = 3
@@ -174,17 +179,27 @@ stretch_mode = 5
 
 [node name="3D_Combat_Scene" parent="Control" unique_id=1316443257 instance=ExtResource("5_pkbpt")]
 layout_mode = 0
-offset_left = 1923.0
-offset_right = 1963.0
-
-[node name="3D_Map_Scene" parent="Control" unique_id=1852694703 instance=ExtResource("12_pkbpt")]
-layout_mode = 1
+offset_left = 7.0
 offset_top = 1080.0
-offset_bottom = 1080.0
+offset_right = 47.0
+offset_bottom = 1120.0
+
+[node name="mapspawn" type="Control" parent="Control" unique_id=1024527162]
+anchors_preset = 0
+offset_left = -1916.0
+offset_top = 1080.0
+offset_right = -1876.0
+offset_bottom = 1120.0
+script = ExtResource("8_pkbpt")
+scene_path = "uid://6ntmp0jdfldl"
+as_player = false
+off_text = "MAP OFF"
 
 [node name="LineEdit" type="LineEdit" parent="." unique_id=1746158194]
-offset_right = 238.0
-offset_bottom = 47.0
+offset_left = 117.0
+offset_top = 13.0
+offset_right = 355.0
+offset_bottom = 60.0
 script = ExtResource("6_g08xg")
 
 [node name="TextEdit" type="TextEdit" parent="." unique_id=1919824693]
@@ -201,14 +216,21 @@ offset_right = 1101.0
 offset_bottom = 1059.0
 script = ExtResource("7_8jyxo")
 
+[node name="TextEdit3" type="TextEdit" parent="." unique_id=1997410402]
+offset_left = 1117.0
+offset_top = 67.0
+offset_right = 1907.4099
+offset_bottom = 985.425
+script = ExtResource("7_8jyxo")
+
 [node name="DiceRoller" parent="." unique_id=2015380439 instance=ExtResource("8_ile6x")]
 
 [node name="Pdf" parent="." unique_id=1335228083 instance=ExtResource("9_764df")]
-offset_left = 555.0
-offset_top = -1092.0
-offset_right = 786.0
-offset_bottom = -22.0
+offset_left = -945.0
+offset_right = -714.0
+offset_bottom = 1070.0
 
 [connection signal="editing_toggled" from="LineEdit" to="LineEdit" method="_on_editing_toggled"]
 [connection signal="text_changed" from="TextEdit" to="TextEdit" method="_on_text_changed"]
 [connection signal="text_changed" from="TextEdit2" to="TextEdit2" method="_on_text_changed"]
+[connection signal="text_changed" from="TextEdit3" to="TextEdit3" method="_on_text_changed"]

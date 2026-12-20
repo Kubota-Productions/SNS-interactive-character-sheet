@@ -5,7 +5,7 @@ extends RefCounted
 ## read the same way, but it has no setters and it is never saved to disk or sent back to the player.
 ## Only SheetSync (the network side) calls the apply_* functions, with what the player sent.
 
-## kind is "all" (everything was replaced), "text", "toggle", "name", "inventory" or "image".
+## kind is "all" (everything was replaced), "text", "toggle", "name", "inventory", "notes" or "image".
 ## key is the widget's save key (see sheet_key.gd) for "text" and "toggle", otherwise "".
 signal updated(kind: String, key: String)
 
@@ -16,6 +16,8 @@ var texts: Dictionary = {}  # save key -> text
 var toggles: Dictionary = {}  # save key -> true (only the pressed ones are kept)
 ## The inventory items, see inventory_items.gd.
 var inventory: Array = []
+## The player's notes: {"id", "title", "text", "x", "y", "expanded"} (see SheetSync.clean_notes).
+var notes: Array = []
 var appearance_texture: ImageTexture = null
 
 
@@ -31,6 +33,10 @@ func get_inventory() -> Array:
 	return inventory
 
 
+func get_notes() -> Array:
+	return notes
+
+
 func get_appearance_texture() -> ImageTexture:
 	return appearance_texture
 
@@ -44,6 +50,7 @@ func apply_full(state: Dictionary) -> void:
 	texts = state.get("texts", {})
 	toggles = state.get("toggles", {})
 	inventory = state.get("inventory", [])
+	notes = state.get("notes", [])
 	updated.emit("all", "")
 
 
@@ -74,6 +81,11 @@ func apply_delta(delta: Dictionary) -> void:
 	if delta.has("inventory"):
 		inventory = delta["inventory"]
 		updated.emit("inventory", "")
+
+	# The notes too arrive as a whole list.
+	if delta.has("notes"):
+		notes = delta["notes"]
+		updated.emit("notes", "")
 
 
 ## `bytes` is a PNG or JPG picture (or empty, meaning "no picture").
