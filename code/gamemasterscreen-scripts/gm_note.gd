@@ -26,6 +26,7 @@ signal changed
 enum Part {
 	NONE,    # not on the note
 	CIRCLE,  # the round expand / reduce button
+	RESIZE,  # the right edge: drag it to make the note wider or thinner
 	DRAG,    # the frame or the title: grab it to move the note
 	FREE,    # the text box, or the title while it is being typed in: it deals with the click itself
 }
@@ -40,8 +41,13 @@ const NOTES_STYLE_PATH := "res://assets/imagefiles/UI/" + NOTES_STYLE_FILE
 ## Used only if no theme says what size the writing is.
 const FALLBACK_TITLE_SIZE := 14
 const FALLBACK_BODY_SIZE := 12
-## An expanded note is this wide; how tall it is depends on its text.
+## An expanded note is this wide until it is resized; how tall it is depends on its text.
 const EXPANDED_WIDTH := 380.0
+## How thin and how wide a note can be made.
+const MIN_WIDTH := 140.0
+const MAX_WIDTH := 1400.0
+## How wide the grabbable strip on the right edge is.
+const RESIZE_GRAB := 10.0
 ## About the size of a new, empty expanded note (used to centre a new note on the screen).
 const EXPANDED_SIZE := Vector2(380, 140)
 ## The text area is never shorter than this, so an empty note isn't a thin strip.
@@ -62,6 +68,10 @@ static var _shared_theme: Theme = null  # make_theme() builds it once, every not
 var note_id: int = 0
 var title: String = "New note"
 var expanded: bool = true
+## How wide the expanded note is, set by dragging its right edge. It is kept when the note is
+## reduced and expanded again. 0 = not resized yet (EXPANDED_WIDTH). A reduced note is always only
+## as wide as its title needs.
+var note_width: float = 0.0
 ## A read-only note is a player's note shown on the GM screen: nothing can be typed or moved, but
 ## the round button still reduces / expands it (only on this screen, the player's note is not touched).
 var read_only: bool = false
@@ -124,6 +134,7 @@ func setup(data: Dictionary) -> void:
 	note_id = int(data.get("id", 0))
 	title = str(data.get("title", "New note"))
 	expanded = bool(data.get("expanded", true))
+	note_width = _clean_width(data.get("w", 0.0))
 	position = Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	_title_edit.text = title
 	_body.text = str(data.get("text", ""))
@@ -152,11 +163,18 @@ func show_data(data: Dictionary, follow_expanded: bool, new_position: Vector2) -
 		_body.text = new_text
 	if follow_expanded:
 		expanded = bool(data.get("expanded", true))
+	note_width = _clean_width(data.get("w", 0.0))
 	position = new_position
 	_relayout()
 
 
 func _gui_input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		# The arrow turns into a left-right arrow over the edge that can be dragged.
+		var on_edge := _part_at_local(motion.position) == Part.RESIZE
+		mouse_default_cursor_shape = Control.CURSOR_HSIZE if on_edge else Control.CURSOR_ARROW
+		return
 	if not read_only:
 		return
 	var button := event as InputEventMouseButton
@@ -175,6 +193,7 @@ func to_dict() -> Dictionary:
 		"x": position.x,
 		"y": position.y,
 		"expanded": expanded,
+		"w": note_width,
 	}
 
 
@@ -382,16 +401,53 @@ func _set_title(value: String) -> void:
 
 ## What is at this point? `global_point` is a point in the world, like get_global_mouse_position().
 func part_at(global_point: Vector2) -> int:
-	var p := get_global_transform().affine_inverse() * global_point
+	return _part_at_local(get_global_transform().affine_inverse() * global_point)
+
+
+func _part_at_local(p: Vector2) -> int:
 	if not Rect2(Vector2.ZERO, size).has_point(p):
 		return Part.NONE
 	if p.distance_to(CIRCLE_CENTRE) <= CIRCLE_SIZE * 0.5 + 3.0:
 		return Part.CIRCLE
+	if expanded and not read_only and p.x >= size.x - RESIZE_GRAB:
+		return Part.RESIZE
 	if is_editing_title() and _title_edit.get_rect().has_point(p):
 		return Part.FREE
 	if expanded and _body.get_rect().has_point(p):
 		return Part.FREE
 	return Part.DRAG
+
+
+## Sets the width of the expanded note (dragging the right edge). Only saved when `save` is true: while dragging that
+## waits until the mouse is let go.
+func set_width(value: float, save: bool) -> void:
+	note_width = clampf(value, MIN_WIDTH, MAX_WIDTH)
+	_relayout()
+	if save:
+		changed.emit()
+
+
+## Back to the normal width (a double click on the edge).
+func reset_width() -> void:
+	note_width = 0.0
+	_relayout()
+	changed.emit()
+
+
+static func _clean_width(value) -> float:
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return 0.0
+	var width := float(value)
+	if not is_finite(width) or width <= 0.0:
+		return 0.0
+	return clampf(width, MIN_WIDTH, MAX_WIDTH)
+
+
+## How wide the note is right now.
+func _current_width() -> float:
+	if not expanded:
+		return _collapsed_width()  # a reduced note is only as wide as its title
+	return note_width if note_width > 0.0 else EXPANDED_WIDTH
 
 
 ## True if the point is on the title (a double click there starts typing a new title).
@@ -408,22 +464,22 @@ func _collapsed_width() -> float:
 
 
 func _relayout() -> void:
+	var width := _current_width()
 	if expanded:
 		_title_edit.position = Vector2(CIRCLE_SIZE + 6.0, 3.0)
-		_title_edit.size = Vector2(EXPANDED_WIDTH - CIRCLE_SIZE - 12.0, LINE_Y - 6.0)
+		_title_edit.size = Vector2(width - CIRCLE_SIZE - 12.0, LINE_Y - 6.0)
 
 		# The text box: its width is fixed, and its height is whatever its text needs. (Setting
 		# the width first lets it work out how the text wraps.)
 		_body.visible = true
-		var body_width := EXPANDED_WIDTH - SPINE_X - 16.0
+		var body_width := width - SPINE_X - 16.0
 		_body.position = Vector2(SPINE_X + 8.0, LINE_Y + 6.0)
 		_body.size = Vector2(body_width, 0.0)
 		var body_height := maxf(MIN_BODY_HEIGHT, _body.get_combined_minimum_size().y)
 		_body.size = Vector2(body_width, body_height)
 
-		size = Vector2(EXPANDED_WIDTH, _body.position.y + body_height + 8.0)
+		size = Vector2(width, _body.position.y + body_height + 8.0)
 	else:
-		var width := _collapsed_width()
 		size = Vector2(width, HEADER_HEIGHT)
 		_title_edit.position = Vector2(CIRCLE_SIZE + 6.0, 3.0)
 		_title_edit.size = Vector2(width - CIRCLE_SIZE - 6.0 - 12.0, HEADER_HEIGHT - 6.0)
@@ -439,6 +495,11 @@ func _draw() -> void:
 		draw_line(Vector2(SPINE_X, LINE_Y), Vector2(size.x, LINE_Y), _ink, _line_width)
 	else:
 		draw_style_box(_pill, Rect2(SPINE_X, 2.0, size.x - SPINE_X, CIRCLE_SIZE))
+
+	# A small grip on the right edge: drag it to change the width.
+	if expanded and not read_only:
+		var grip_y := size.y * 0.5
+		draw_line(Vector2(size.x - 5.0, grip_y - 7.0), Vector2(size.x - 5.0, grip_y + 7.0), Color(_ink, 0.35), 2.0, true)
 
 	# The round button, on top of the box.
 	var radius := CIRCLE_SIZE * 0.5

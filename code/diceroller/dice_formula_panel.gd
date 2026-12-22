@@ -1,7 +1,9 @@
 extends Node
-## The dice formulas of the dice roller. They live in the same window as the dice buttons (the
-## "Roll A Dice" window), to the right of them, so the dice and the formulas are one thing:
-## drag the window and both move together.
+## The dice roller's panel: the dice buttons and the dice formulas in one box, in the same black and
+## white style as the rest of the game (main_menu.tres). It is a part of the screen (not a separate
+## window): drag it by its top bar, and minimise it with the round button at the top left, the
+## same one the notes have. Minimised, it is a "Roll some dice" button next to "+ Add note" (the
+## panel starts out minimised).
 ## dice_roller.gd adds one of these to itself and sets `roller` first.
 ##
 ## A formula is dice and numbers joined with + and -, like 4d6 or 2d12+2d2+3 (see dice_formula.gd).
@@ -9,19 +11,22 @@ extends Node
 ## they are back the next time that sheet or screen is opened. Click a formula to roll it: every
 ## die is thrown onto the table (dice_roller.gd) and the total shows at the top of the screen when
 ## the last one stops. The roll goes in the roll history as one line (dice_sync.gd).
+##
+## The old window with the dice buttons (the "Window" node of 3D_DiceRoller.tscn) is not needed
+## any more: this script removes it when the game starts. It can be deleted from the scene.
 
 const THEME_PATH := "res://assets/imagefiles/UI/main_menu.tres"
+const MinimiseButtonScript := preload("res://code/diceroller/minimise_button.gd")
 ## Which save holds the formulas depends on the scene the dice roller is in.
 const GM_SCENE_PATH := "res://scenes/GameMaster_scene.tscn"
 const SHEET_SCENE_PATH := "res://scenes/player_character_creator_scene.tscn"
 
-## Layout inside the window. The dice buttons are 100 wide and keep the left side.
-const PANEL_X := 108.0
-const PANEL_WIDTH := 420.0
-const PANEL_GAP := 4.0
-## The window is never smaller than the column of dice buttons.
-const MIN_WINDOW_HEIGHT := 275
+## Layout. The dice buttons are a column on the left, the formulas fill the rest.
+const DICE_WIDTH := 100.0
+const FORMULAS_WIDTH := 420.0
 const LIST_HEIGHT := 120.0
+## Where the panel first appears (below the buttons at the top left).
+const START_POSITION := Vector2(12.0, 60.0)
 ## How long the total stays at the top of the screen (seconds).
 const BANNER_SECONDS := 10.0
 
@@ -34,11 +39,15 @@ var _formulas: Array = []
 var _editing := -1
 var _warned_no_save := false
 
-var _window: Window = null
-var _panel_x := PANEL_X
-var _fit_queued := false
-
+var _theme: Theme = null
+var _root: Control = null
 var _panel: PanelContainer = null
+var _header: Control = null
+var _minimise: Button = null
+var _minimised_button: Button = null  # "Roll some dice", at the top left next to "+ Add note"
+var _dragging := false
+var _drag_offset := Vector2.ZERO
+
 var _list: VBoxContainer = null
 var _name_edit: LineEdit = null
 var _formula_edit: LineEdit = null
@@ -53,10 +62,15 @@ var _banner_timer: Timer = null
 
 
 func _ready() -> void:
+	if ResourceLoader.exists(THEME_PATH):
+		_theme = load(THEME_PATH) as Theme
 	_formulas = _load_formulas()
+	_remove_old_window()
 	_build()
 	_build_banner()
+	_build_minimised_button()
 	_refresh_list()
+	_set_minimised(true)  # the panel starts out minimised
 	if roller != null and roller.has_signal("formula_finished"):
 		roller.formula_finished.connect(_on_formula_finished)
 
@@ -94,53 +108,82 @@ func _save_formulas() -> void:
 
 # ------------------------------------------------------------------ building the panel
 
-## The window with the dice buttons (a Window among the children of the dice roller).
-func _find_dice_window() -> Window:
-	if roller != null:
-		for child in roller.get_children():
-			if child is Window:
-				return child
-	return null
+## The dice buttons used to be in a window of their own (a Window node in the dice roller's scene).
+## They are part of this panel now, so that window is taken away.
+func _remove_old_window() -> void:
+	if roller == null:
+		return
+	for child in roller.get_children():
+		if child is Window:
+			child.hide()
+			child.queue_free()
 
 
 func _build() -> void:
-	_window = _find_dice_window()
-	if _window != null:
-		_pin_dice_buttons_background(_window)
-	else:
-		push_warning("Dice formulas: the dice roller has no window with the dice buttons, so the formulas get a window of their own.")
-		_panel_x = PANEL_GAP
-		_window = Window.new()
-		_window.title = "Dice formulas"
-		_window.unresizable = true
-		_window.position = Vector2i(40, 80)
-		_window.close_requested.connect(_window.hide)
-		if ResourceLoader.exists(THEME_PATH):
-			_window.theme = load(THEME_PATH) as Theme
-		add_child(_window)
+	var layer := CanvasLayer.new()
+	layer.name = "DiceRollerLayer"
+	layer.layer = 12
+	add_child(layer)
 
-	# A box in a window of its own doesn't hear the camera's "is a text box being used" check,
-	# so let go of the text boxes when the window is left (see Keybinds.is_typing).
-	_window.focus_exited.connect(_release_text_focus)
+	_root = Control.new()
+	_root.name = "Root"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE  # only the panel and the buttons take clicks
+	_root.theme = _theme
+	layer.add_child(_root)
 
-	# The panel fills the window to the right of the dice buttons. The window is made as big as
-	# the panel needs (see _fit_window).
 	_panel = PanelContainer.new()
-	_panel.name = "Formulas"
-	_panel.anchor_right = 1.0
-	_panel.anchor_bottom = 1.0
-	_panel.offset_left = _panel_x
-	_panel.offset_top = PANEL_GAP
-	_panel.offset_right = -PANEL_GAP
-	_panel.offset_bottom = -PANEL_GAP
-	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	_panel.add_theme_stylebox_override("panel", _box_style())
-	_panel.minimum_size_changed.connect(_fit_window_soon)
-	_window.add_child(_panel)
+	_panel.name = "DiceRoller"
+	_panel.position = START_POSITION
+	_panel.add_theme_stylebox_override("panel", _panel_style())
+	_root.add_child(_panel)
 
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	_panel.add_child(outer)
+
+	# The top bar: the round minimise button (like the notes') and the title. Drag it to move the panel.
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	outer.add_child(header)
+	_header = header
+
+	_minimise = MinimiseButtonScript.new()
+	_minimise.pressed.connect(_set_minimised.bind(true))
+	header.add_child(_minimise)
+
+	var heading := Label.new()
+	heading.text = "Roll A Dice"
+	heading.add_theme_font_size_override("font_size", 22)
+	header.add_child(heading)
+
+	outer.add_child(_black_line(false))
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	outer.add_child(body)
+
+	# The column of dice buttons.
+	var dice_column := VBoxContainer.new()
+	dice_column.custom_minimum_size.x = DICE_WIDTH
+	dice_column.add_theme_constant_override("separation", 6)
+	body.add_child(dice_column)
+	for sides in DiceFormula.SIDES:
+		var die_button := Button.new()
+		die_button.text = "D%d" % sides
+		die_button.focus_mode = Control.FOCUS_NONE
+		die_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		die_button.pressed.connect(_on_die_pressed.bind(int(sides)))
+		dice_column.add_child(die_button)
+
+	body.add_child(_black_line(true))
+
+	# The formulas.
 	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = FORMULAS_WIDTH
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 6)
-	_panel.add_child(column)
+	body.add_child(column)
 
 	var title := Label.new()
 	title.text = "Dice formulas"
@@ -149,6 +192,7 @@ func _build() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0.0, LIST_HEIGHT)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 
@@ -157,7 +201,7 @@ func _build() -> void:
 	_list.add_theme_constant_override("separation", 4)
 	scroll.add_child(_list)
 
-	column.add_child(HSeparator.new())
+	column.add_child(_black_line(false))
 
 	var edits := HBoxContainer.new()
 	edits.add_theme_constant_override("separation", 6)
@@ -167,6 +211,7 @@ func _build() -> void:
 	_name_edit.placeholder_text = "Name (optional)"
 	_name_edit.max_length = DiceFormula.MAX_NAME
 	_name_edit.custom_minimum_size.x = 130.0
+	_style_line_edit(_name_edit)
 	edits.add_child(_name_edit)
 
 	_formula_edit = LineEdit.new()
@@ -175,6 +220,7 @@ func _build() -> void:
 	_formula_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_formula_edit.text_changed.connect(_on_formula_text_changed)
 	_formula_edit.text_submitted.connect(_on_formula_submitted)
+	_style_line_edit(_formula_edit)
 	edits.add_child(_formula_edit)
 
 	var buttons := HBoxContainer.new()
@@ -202,7 +248,7 @@ func _build() -> void:
 	buttons.add_child(_cancel_button)
 
 	# One line, cut off with ... if it is too long: a label that wraps would change how tall the
-	# panel (and so the window) is.
+	# panel is.
 	_status = Label.new()
 	_status.custom_minimum_size.y = 22.0
 	_status.clip_text = true
@@ -211,53 +257,127 @@ func _build() -> void:
 	column.add_child(_status)
 	_set_status("", false)
 
-	_fit_window_soon()
+
+## The panel's box: the same white box with a black outline the notes use (the theme's Panel style).
+func _panel_style() -> StyleBoxFlat:
+	var style: StyleBoxFlat = null
+	if _theme != null and _theme.has_stylebox("panel", "Panel"):
+		var themed := _theme.get_stylebox("panel", "Panel")
+		if themed is StyleBoxFlat:
+			style = (themed as StyleBoxFlat).duplicate() as StyleBoxFlat
+	if style == null:
+		style = _box_style()
+	style.set_content_margin_all(10)
+	return style
 
 
-## The white backing behind the dice buttons is centred in the window by the scene (anchors in the
-## middle), which would push it out of place now that the window is wider. This anchors it to the
-## top left instead, in the same place it has now, but only as wide as the column of buttons.
-func _pin_dice_buttons_background(window: Window) -> void:
-	var background := window.get_node_or_null("MarginContainer") as Control
-	if background == null:
+## A black line (a separator that is not grey).
+func _black_line(vertical: bool) -> Control:
+	var line := StyleBoxLine.new()
+	line.color = Color.BLACK
+	line.thickness = 2
+	line.vertical = vertical
+	var separator: Control = VSeparator.new() if vertical else HSeparator.new()
+	separator.add_theme_stylebox_override("separator", line)
+	return separator
+
+
+## Text boxes: white with a black outline and black writing (the theme's own are grey).
+func _style_line_edit(edit: LineEdit) -> void:
+	for box_name in ["normal", "focus", "read_only"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color.WHITE
+		box.border_color = Color.BLACK
+		box.set_border_width_all(3 if box_name == "focus" else 2)
+		box.set_corner_radius_all(5)
+		box.set_content_margin_all(6)
+		edit.add_theme_stylebox_override(box_name, box)
+	for color_name in ["font_color", "font_selected_color", "caret_color", "font_uneditable_color"]:
+		edit.add_theme_color_override(color_name, Color.BLACK)
+	edit.add_theme_color_override("font_placeholder_color", Color(0.0, 0.0, 0.0, 0.45))
+	edit.add_theme_color_override("selection_color", Color(0.0, 0.0, 0.0, 0.25))
+
+
+# ------------------------------------------------------------------ the dice buttons
+
+## One die, thrown by the dice roller.
+func _on_die_pressed(sides: int) -> void:
+	if roller == null or not roller.has_method("_scene_of"):
 		return
-	# Where the scene puts it, worked out from its anchors and offsets (the window is still its
-	# original size here).
-	var width := float(window.size.x)
-	var height := float(window.size.y)
-	var top := background.anchor_top * height + background.offset_top
-	var bottom := background.anchor_bottom * height + background.offset_bottom
-	# Anchors first, then the offsets (setting an anchor leaves the offsets as they are).
-	background.anchor_left = 0.0
-	background.anchor_top = 0.0
-	background.anchor_right = 0.0
-	background.anchor_bottom = 0.0
-	background.offset_left = 0.0
-	background.offset_right = width + PANEL_GAP
-	background.offset_top = top
-	background.offset_bottom = bottom
+	var scene: PackedScene = roller.call("_scene_of", sides)
+	if scene != null:
+		roller.roll_dice(scene)
 
 
-func _fit_window_soon() -> void:
-	if _fit_queued:
+# ------------------------------------------------------------------ minimising and moving
+
+## "Roll some dice": the minimised panel, as a button in the row at the top left of the screen,
+## next to "+ Add note" (made by gm_notes.gd; if there is no notes script on this screen, the row is
+## made here). It looks like the "+ Add note" button: the same theme, nothing added.
+func _build_minimised_button() -> void:
+	var layer := get_tree().get_first_node_in_group(&"top_left_buttons") as CanvasLayer
+	if layer == null:
+		layer = CanvasLayer.new()
+		layer.name = "TopLeftButtons"
+		layer.layer = 20
+		layer.add_to_group(&"top_left_buttons")
+		add_child(layer)
+		var made := HBoxContainer.new()
+		made.name = "Row"
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("separation", 8)
+		made.position = Vector2(12.0, 8.0)
+		layer.add_child(made)
+	var row := layer.get_node("Row") as HBoxContainer
+
+	_minimised_button = Button.new()
+	_minimised_button.text = "Roll some dice"
+	_minimised_button.focus_mode = Control.FOCUS_NONE
+	if _theme != null:
+		_minimised_button.theme = _theme
+	_minimised_button.visible = false
+	_minimised_button.pressed.connect(_set_minimised.bind(false))
+	row.add_child(_minimised_button)  # (after "+ Add note", which puts itself first)
+
+
+## Hides the panel and shows "Roll some dice", or the other way round.
+func _set_minimised(minimised: bool) -> void:
+	if _panel == null:
 		return
-	_fit_queued = true
-	_fit_window.call_deferred()
+	if minimised:
+		_release_text_focus()
+		_dragging = false
+	_panel.visible = not minimised
+	if _minimised_button != null:
+		_minimised_button.visible = minimised
 
 
-## Makes the window as big as the dice buttons and the panel need.
-func _fit_window() -> void:
-	_fit_queued = false
-	if _window == null or _panel == null:
+## Moving the panel by its top bar. (Done here, before the camera and the rest see the mouse, so
+## the camera doesn't move along with the panel.)
+func _input(event: InputEvent) -> void:
+	if _panel == null or not _panel.visible:
 		return
-	var need := _panel.get_combined_minimum_size()
-	_window.size = Vector2i(
-		ceili(_panel_x + need.x + PANEL_GAP),
-		maxi(MIN_WINDOW_HEIGHT, ceili(need.y + 2.0 * PANEL_GAP))
-	)
+	if _dragging:
+		if event is InputEventMouseMotion:
+			var limit := get_viewport().get_visible_rect().size - Vector2(80.0, 40.0)
+			_panel.position = (event.position - _drag_offset).clamp(Vector2.ZERO, limit)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_dragging = false
+			get_viewport().set_input_as_handled()
+		return
+
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or button.alt_pressed:
+		return
+	if _header.get_global_rect().has_point(button.position) \
+			and not _minimise.get_global_rect().has_point(button.position):
+		_dragging = true
+		_drag_offset = button.position - _panel.position
+		get_viewport().set_input_as_handled()
 
 
-## Lets go of the text boxes when the window is left, so the camera keys work again.
+## Lets go of the text boxes (so the camera keys work again, see Keybinds.is_typing).
 func _release_text_focus() -> void:
 	for edit: LineEdit in [_name_edit, _formula_edit]:
 		if edit != null and edit.has_focus():
@@ -328,7 +448,7 @@ func _small_label(text: String) -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 100.0
 	label.add_theme_font_size_override("font_size", 15)
-	label.add_theme_color_override("font_color", Color(0.3, 0.3, 0.3))
+	label.add_theme_color_override("font_color", Color.BLACK)
 	return label
 
 
@@ -471,8 +591,8 @@ func _stop_editing() -> void:
 
 
 func _set_status(text: String, is_error: bool) -> void:
-	_status.text = text
-	_status.add_theme_color_override("font_color", Color(0.75, 0.1, 0.1) if is_error else Color(0.3, 0.3, 0.3))
+	_status.text = ("! " + text) if (is_error and not text.is_empty()) else text  # (an error starts with "!")
+	_status.add_theme_color_override("font_color", Color.BLACK)
 
 
 # ------------------------------------------------------------------ rolling

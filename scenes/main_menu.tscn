@@ -2,12 +2,11 @@
 
 [ext_resource type="Theme" uid="uid://c3a1j7188kbm2" path="res://assets/imagefiles/UI/main_menu.tres" id="1_bqqt6"]
 [ext_resource type="Script" uid="uid://ow4x0pu8h8nn" path="res://code/mainmenu/mainmenu.gd" id="1_gmv32"]
-[ext_resource type="Texture2D" uid="uid://dianaweeeexk7" path="res://assets/imagefiles/SNSa4cover.png" id="2_ekxnf"]
 [ext_resource type="Shader" uid="uid://2qcjhmiysyba" path="res://assets/imagefiles/UI/wobblygrid.gdshader" id="3_wu84c"]
 [ext_resource type="Script" uid="uid://b203m6ynquqgb" path="res://assets/imagefiles/UI/mousefollowmenuui.gd" id="4_8ln24"]
 [ext_resource type="Script" uid="uid://cryxisj23ifd8" path="res://scenes/Mousefollowpaintwarp.gd" id="4_tbmy8"]
 [ext_resource type="Shader" uid="uid://d2r8p70sqdfpq" path="res://assets/imagefiles/UI/warpedpaint.gdshader" id="5_oa1go"]
-[ext_resource type="PackedScene" uid="uid://ckdt31fnjvcyk" path="res://scenes/SNS2.1.tscn" id="6_rtw2f"]
+[ext_resource type="Script" uid="uid://ddvv2smjdsfkw" path="res://code/mainmenu/menu_slideshow.gd" id="7_oa1go"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_g4v7s"]
 shader = ExtResource("5_oa1go")
@@ -65,10 +64,43 @@ shader_parameter/mouse_radius = 0.4
 layout_mode = 3
 anchors_preset = 0
 offset_left = -1.0
+offset_top = -1.0
 offset_right = 1919.0
-offset_bottom = 1080.0
+offset_bottom = 1079.0
 theme = ExtResource("1_bqqt6")
 script = ExtResource("1_gmv32")
+row_size = Vector2(196.745, 48.62)
+spacing = 69.875
+font_size = 30
+min_scale = 0.805
+visible_range = 12.34
+fade_start = -2.0
+curve_radius = 1000.0
+curve_tilt = 0.65
+sub_row_size = Vector2(196.745, 48.62)
+sub_spacing = 69.875
+sub_font_size = 25
+sub_min_scale = 0.58
+sub_visible_range = 20.0
+sub_fade_start = -5.0
+sub_curve_radius = 756.265
+sub_curve_tilt = 1.5550000000000002
+sub2_row_size = Vector2(82.91, 42.855)
+sub2_spacing = 69.875
+sub2_font_size = 15
+sub2_min_scale = 0.71
+sub2_visible_range = 16.725
+sub2_fade_start = -1.865
+sub2_curve_radius = 600.0
+sub2_curve_tilt = 1.1
+main_centre = Vector2(213.105, 540)
+sub_centre = Vector2(450.4, 540)
+sub2_centre = Vector2(668.31, 540)
+arrow_size = 40.0
+arrow_x = 45.0
+arrow_offset_y = 40.0
+bounce_offset = 10.0
+bounce_back_time = 0.2
 
 [node name="paintwarp" type="ColorRect" parent="." unique_id=332539274]
 material = SubResource("ShaderMaterial_g4v7s")
@@ -279,17 +311,17 @@ size_flags_horizontal = 0
 text = "Exit
 "
 
-[node name="RichTextLabel" type="RichTextLabel" parent="." unique_id=1278239536]
+[node name="credits" type="RichTextLabel" parent="." unique_id=1278239536]
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -1914.0
-offset_top = -75.0
-offset_right = -1600.0
-offset_bottom = 39.0
+offset_left = -318.0
+offset_top = -91.0
+offset_right = -4.0
+offset_bottom = 23.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_font_sizes/normal_font_size = 10
@@ -298,6 +330,7 @@ Concepted by Kubota productions
 Code by Jade
 Bugfixing by IngoPlane
 Consulting by ScaleShift"
+horizontal_alignment = 2
 
 [node name="ScrollContainerplayer" type="ScrollContainer" parent="." unique_id=1701923099]
 clip_contents = false
@@ -321,10 +354,21 @@ layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 6
 
-[node name="SnSa4Cover" type="Sprite2D" parent="." unique_id=774047775]
-position = Vector2(1532, 539.756)
-scale = Vector2(0.299194, 0.299194)
-texture = ExtResource("2_ekxnf")
+[node name="Control" type="Control" parent="." unique_id=1373574407]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("7_oa1go")
+folder = "res://assets/Menu-Images"
+shuffle = true
+align = 490.53
+speed = 40.0
+max_image_height = 439.055
+gap = 5.67
+metadata/_edit_use_anchors_ = true
 
 [node name="ScrollContainergamemaster" type="ScrollContainer" parent="." unique_id=501919904]
 clip_contents = false
@@ -340,13 +384,6 @@ vertical_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 6
-
-[node name="Control" parent="." unique_id=814563335 instance=ExtResource("6_rtw2f")]
-layout_mode = 1
-offset_left = -137.0
-offset_top = -280.0
-offset_right = -137.0
-offset_bottom = -280.0
 
 [connection signal="pressed" from="VBoxContainer/HBoxContainerMultiplayer/VBoxContainerMultiplayer/Host" to="." method="host_game"]
 [connection signal="text_changed" from="VBoxContainer/HBoxContainerMultiplayer/VBoxContainerMultiplayer/HBoxContainer/IPInput" to="." method="_on_ip_input_text_changed"]

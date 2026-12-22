@@ -14,6 +14,8 @@ extends Node2D
 ##   * "+ Add note" (top left of the screen) makes a note in the middle of what the camera shows.
 ##   * Drag a note by its title or frame to move it. The round button expands / reduces it
 ##     (reduced, only the title is left).
+##   * Drag the right edge of an expanded note to make it wider or thinner (the width is saved and
+##     comes back when it is expanded again). Double click that edge to go back to the normal width.
 ##   * Double click the title to rename it. Enter (or clicking anywhere else) finishes.
 ##   * Right click a note for "Delete note".
 ## The notes are kept in the open save file (GamemasterSaveData.notes or CharacterSaveData.notes), so
@@ -33,6 +35,8 @@ var button_position := Vector2(12.0, 8.0)
 var _next_id: int = 1
 var _dragging = null  # the note being dragged
 var _drag_offset := Vector2.ZERO
+var _resizing = null  # the note whose right edge is being dragged
+var _resize_offset: float = 0.0
 var _loading: bool = false
 var _menu: PopupMenu
 var _menu_note = null
@@ -42,18 +46,18 @@ func _ready() -> void:
 	name = "GMNotes"
 	set_process(false)  # only needed while a note is being dragged
 
-	var layer := CanvasLayer.new()
-	layer.name = "NotesButtonLayer"
-	layer.layer = 20
-	add_child(layer)
+	# The button sits in the row of buttons at the top left of the screen. Other scripts add their
+	# buttons to the same row (the dice window's "Roll some dice"), so it is found by its group.
+	var row := _top_row()
+	row.position = button_position
 	var add_button := Button.new()
 	add_button.text = "+ Add note"
 	add_button.focus_mode = Control.FOCUS_NONE
 	if ResourceLoader.exists(THEME_PATH):
 		add_button.theme = load(THEME_PATH) as Theme
-	add_button.position = button_position
 	add_button.pressed.connect(_add_note)
-	layer.add_child(add_button)
+	row.add_child(add_button)
+	row.move_child(add_button, 0)  # first in the row, whatever was added before it
 
 	_menu = PopupMenu.new()
 	if ResourceLoader.exists(THEME_PATH):
@@ -63,6 +67,24 @@ func _ready() -> void:
 	add_child(_menu)
 
 	_load_notes()
+
+
+## The row of buttons at the top left of the screen: made by whoever needs it first, found again
+## through the group "top_left_buttons" by everyone else.
+func _top_row() -> HBoxContainer:
+	var layer := get_tree().get_first_node_in_group(&"top_left_buttons") as CanvasLayer
+	if layer == null:
+		layer = CanvasLayer.new()
+		layer.name = "TopLeftButtons"
+		layer.layer = 20
+		layer.add_to_group(&"top_left_buttons")
+		add_child(layer)
+		var made := HBoxContainer.new()
+		made.name = "Row"
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE  # only the buttons take clicks
+		made.add_theme_constant_override("separation", 8)
+		layer.add_child(made)
+	return layer.get_node("Row") as HBoxContainer
 
 
 # ------------------------------------------------------------------ the notes
@@ -117,6 +139,8 @@ func _add_note() -> void:
 func _delete_note(note: Control) -> void:
 	if note == _dragging:
 		_dragging = null
+	if note == _resizing:
+		_resizing = null
 	note.queue_free()
 	_save.call_deferred()  # after the note is really gone
 
@@ -146,6 +170,21 @@ func _save() -> void:
 ## button is used up here, so the camera doesn't scroll while a note is being moved. Clicks on the
 ## text box, or anywhere that isn't a note, are left alone.
 func _input(event: InputEvent) -> void:
+	if _resizing != null:
+		if not is_instance_valid(_resizing):
+			_resizing = null
+		elif event is InputEventMouseMotion:
+			_resizing.set_width(_resizing.get_local_mouse_position().x + _resize_offset, false)
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_resizing = null
+			_save()
+			get_viewport().set_input_as_handled()
+			return
+		else:
+			return
+
 	if _dragging != null:
 		if event is InputEventMouseMotion:
 			_dragging.position = (get_global_mouse_position() - _drag_offset).round()
@@ -198,6 +237,13 @@ func _input(event: InputEvent) -> void:
 		_open_menu(note)
 	elif part == NoteScript.Part.CIRCLE:
 		note.toggle()
+	elif part == NoteScript.Part.RESIZE:
+		if button.double_click:
+			note.reset_width()
+		else:
+			_resizing = note
+			_resize_offset = note.size.x - note.get_local_mouse_position().x
+			set_process(true)
 	elif button.double_click and note.is_over_title(mouse):
 		note.begin_title_edit()
 	else:
@@ -211,7 +257,10 @@ func _process(_delta: float) -> void:
 	if _dragging != null and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_dragging = null
 		_save()
-	if _dragging == null:
+	if _resizing != null and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_resizing = null
+		_save()
+	if _dragging == null and _resizing == null:
 		set_process(false)
 
 

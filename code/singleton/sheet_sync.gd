@@ -352,7 +352,7 @@ static func _clean_strings(source, keep_empty: bool = false) -> Dictionary:
 	return out
 
 
-## The player's notes in a safe, plain form: {"id", "title", "text", "x", "y", "expanded"}. Used on
+## The player's notes in a safe, plain form: {"id", "title", "text", "x", "y", "expanded", "w"}. Used on
 ## the player's machine before sending and again on the host for whatever arrives.
 static func clean_notes(source) -> Array:
 	var out: Array = []
@@ -370,8 +370,19 @@ static func clean_notes(source) -> Array:
 			"x": _clean_coordinate(entry.get("x", 0.0)),
 			"y": _clean_coordinate(entry.get("y", 0.0)),
 			"expanded": entry.get("expanded", true) == true,
+			"w": _clean_width(entry.get("w", 0.0)),
 		})
 	return out
+
+
+## A note's width: 0 (not resized) or between 0 and 1400.
+static func _clean_width(value) -> float:
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return 0.0
+	var width := float(value)
+	if not is_finite(width) or width <= 0.0:
+		return 0.0
+	return clampf(width, 0.0, 1400.0)
 
 
 static func _clean_int(value) -> int:
